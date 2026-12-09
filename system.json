@@ -1,0 +1,50 @@
+{
+  "version": "1.3.0",
+  "compatibility": {
+    "minimum": "12.331",
+    "verified": "12.331",
+    "maximum": "12"
+  },
+  "authors": [
+    {
+      "name": "Eco Age"
+    }
+  ],
+  "id": "eco-age",
+  "title": "Eco Age",
+  "description": "The Precursor World • Six-trait tabletop roleplaying.",
+  "esmodules": [
+    "scripts/system.mjs"
+  ],
+  "styles": [
+    "styles/eco-age.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "documentTypes": {
+    "Actor": {
+      "character": {},
+      "npc": {},
+      "vehicle": {}
+    },
+    "Item": {
+      "weapon": {},
+      "power": {},
+      "gear": {},
+      "proficiency": {},
+      "feature": {}
+    }
+  },
+  "initiative": "1d20 + @initiative",
+  "primaryTokenAttribute": "health",
+  "secondaryTokenAttribute": "eco",
+  "grid": {
+    "distance": 5,
+    "units": "ft"
+  }
+}

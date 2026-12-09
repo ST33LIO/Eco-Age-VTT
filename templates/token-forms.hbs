@@ -1,0 +1,7 @@
+<form class="ea-token-setup">
+ <p>Choose the token image players see for each form. You can browse your Foundry files or paste an image path.</p>
+ <div class="form-group"><label for="ea-form-human">Human Guise</label><div class="form-fields"><input id="ea-form-human" name="human" value="{{human}}" type="text"><button type="button" data-browse="human" title="Browse for human guise art" aria-label="Browse for human guise art"><i class="fas fa-folder-open"></i></button></div></div>
+ <div class="form-group"><label for="ea-form-dragon">{{trueLabel}}</label><div class="form-fields"><input id="ea-form-dragon" name="dragon" value="{{dragon}}" type="text"><button type="button" data-browse="dragon" title="Browse for true form art" aria-label="Browse for true form art"><i class="fas fa-folder-open"></i></button></div></div>
+ <div class="form-group"><label for="ea-current-form">Current form</label><select id="ea-current-form" name="active">{{selectOptions forms selected=selected blank="Choose current form"}}</select></div>
+ <p>Apply records the form already in play at no Eco cost. If a guise was already active before setup, reveal the true form when its remaining time ends.</p>
+</form>
