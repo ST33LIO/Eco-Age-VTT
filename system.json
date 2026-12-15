@@ -1,9 +1,9 @@
 {
-  "version": "1.3.0",
+  "version": "2.3.4",
   "compatibility": {
     "minimum": "12.331",
     "verified": "12.331",
-    "maximum": "12"
+    "maximum": "12.999"
   },
   "authors": [
     {
@@ -12,7 +12,7 @@
   ],
   "id": "eco-age",
   "title": "Eco Age",
-  "description": "The Precursor World • Six-trait tabletop roleplaying.",
+  "description": "Eco Age Foundry 12.331 core system, extended with optional Eco Age 1.4.1 Gameplay & Visual Overhaul: HUD, city interactions, vehicle riders, atmosphere, and advanced feedback; preserves existing combat mechanics.",
   "esmodules": [
     "scripts/system.mjs"
   ],
@@ -46,5 +46,17 @@
   "grid": {
     "distance": 5,
     "units": "ft"
+  },
+  "socket": true,
+  "relationships": {
+    "requires": [
+      {
+        "id": "socketlib",
+        "type": "module",
+        "compatibility": {
+          "minimum": "1.1.4"
+        }
+      }
+    ]
   }
 }

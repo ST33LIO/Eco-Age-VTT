@@ -18,3 +18,61 @@
 
 .eco-age .ea-paper details{border:1px solid #bdcabc;background:#faf9ef;padding:8px 10px;margin:6px 0;border-radius:4px}.eco-age .ea-paper summary{cursor:pointer;font-weight:600;color:#284b40}.eco-age .ea-paper .ea-grid{margin:8px 0}.eco-age .ea-paper .wide{grid-column:1/-1}.eco-age .ea-paper article{border-top:1px solid #c9d2c2;padding:6px 0}.eco-age .ea-paper input[type=checkbox]{display:block;width:18px}.eco-age .ea-paper h2{margin-top:4px}
 .eco-age .ea-save-help{font-size:12px;margin:4px 0 9px}.eco-age .ea-save-tile{display:flex;flex-direction:column;min-width:0}.eco-age .ea-save-tile strong{display:block;font:700 21px Georgia,serif;margin:3px auto}.eco-age .ea-save-tile .ea-save-options{font-size:11px;background:transparent;border:0;text-decoration:underline}.ea-save-form{padding:4px 8px}.ea-save-form label{display:block;margin:7px 0}.ea-save-form select,.ea-save-form input{width:100%;display:block}.ea-save-form [data-preview]{margin:9px 0;padding:8px;background:#e1ebdd;color:#19372e}.ea-save-card p{margin:5px 0}.ea-save-card summary{cursor:pointer;text-decoration:underline}
+.eco-age.sheet label {
+    color: #eee;
+}
+/* Step 23: grouped inventory with consistent Jak II-inspired bronze/metal framing. */
+.eco-age.sheet .ea-inventory{display:grid;gap:12px;margin:12px 0 20px}
+.eco-age.sheet .ea-inventory-group{border:1px solid #a48b55;border-radius:5px;background:#f6f4e9;overflow:hidden}
+.eco-age.sheet .ea-inventory-group h3{margin:0;padding:8px 12px;color:#f5e6bc;background:linear-gradient(110deg,#283c3c,#496056);font-size:14px;letter-spacing:.04em;border-bottom:2px solid #b99352}
+.eco-age.sheet .ea-count{float:right;color:#f2ddb5;font-weight:600}
+.eco-age.sheet .ea-item-row{padding:7px 10px;border-bottom:1px solid #c8d1c5;flex-wrap:wrap;gap:9px}
+.eco-age.sheet .ea-item-row:last-child{border-bottom:0}
+.eco-age.sheet .ea-item-equipped{background:linear-gradient(90deg,#e6f1e2,#f6f4e9)}
+.eco-age.sheet .ea-item-art{width:42px;height:42px;object-fit:contain;flex:none;border:1px solid #9da99b;border-radius:4px;background:#e3e9df}
+.eco-age.sheet .ea-item-summary{min-width:125px;flex:1}
+.eco-age.sheet .ea-item-summary .ea-link{font-weight:700;text-align:left;max-width:100%;white-space:normal}
+.eco-age.sheet .ea-item-summary small{display:block;color:#4a6057;overflow-wrap:anywhere}
+.eco-age.sheet .ea-equipped-tag{display:inline-block;margin-top:3px;padding:1px 6px;border:1px solid #6e936d;border-radius:3px;background:#d7ecd2;color:#25502c;font-size:10px;font-weight:700}
+.eco-age.sheet .ea-item-buttons{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;align-items:center;flex:none}
+.eco-age.sheet .ea-item-buttons button{font-size:11px;padding:4px 7px}
+.eco-age.sheet .ea-empty-inventory{padding:12px;color:#4a6057}
+@media(max-width:720px){.eco-age.sheet .ea-item-buttons{width:100%;justify-content:flex-start;padding-left:52px}}
+
+/* Step 24: read-only advancement overview; no progression rules altered. */
+.eco-age.sheet .ea-advancement h3{margin:15px 0 7px;border-bottom:1px solid #8a957d;padding-bottom:4px}
+.eco-age.sheet .ea-advance-chips{display:flex;flex-wrap:wrap;gap:6px}
+.eco-age.sheet .ea-advance-chips span{padding:5px 8px;border:1px solid #9e8c64;border-radius:4px;background:#e8eadf;color:#253d39}
+.eco-age.sheet .ea-advance-note{font-size:12px;line-height:1.5;color:#52665c;padding:8px}
+.eco-age.sheet .ea-advance-item{gap:12px;padding:7px 10px}
+.eco-age.sheet .ea-advance-item img{height:36px;width:36px;object-fit:contain}
+.eco-age.sheet .ea-advance-item>div{flex:1}
+.eco-age.sheet .ea-advance-item small{display:block;color:#566c61}
+.eco-age.sheet .ea-advance-locked{border-left:3px solid #b58b4a}
+
+/* Step 25: compact, accessible character sheets. Visual-only; preserves game data. */
+.eco-age.sheet .ea-tabs{overflow-x:auto;scrollbar-width:thin;white-space:nowrap}
+.eco-age.sheet .ea-tabs a{flex:0 0 auto;cursor:pointer}
+.eco-age.sheet .ea-tabs a:focus-visible,.eco-age.sheet button:focus-visible,.eco-age.sheet input:focus-visible,.eco-age.sheet select:focus-visible,.eco-age.sheet textarea:focus-visible,.eco-age.sheet summary:focus-visible{outline:3px solid #c28b30;outline-offset:2px}
+.eco-age.sheet .ea-body{scrollbar-gutter:stable}
+.eco-age.sheet .ea-body label{color:#273d36}
+.eco-age.sheet .ea-head .ea-name{color:#fff}
+.eco-age.sheet .ea-inventory-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;margin:9px 0;background:#e6e8dd;border:1px solid #a8b19b;border-radius:5px}
+.eco-age.sheet .ea-inventory-tools label{font-weight:700;white-space:nowrap}
+.eco-age.sheet .ea-inventory-filter{flex:1 1 230px;min-width:120px;max-width:100%;padding:7px 9px;border:1px solid #89988b;border-radius:4px;background:#fffef8;color:#20352c}
+.eco-age.sheet .ea-inventory-search-count{color:#3b5647;font-size:12px}
+.eco-age.sheet .ea-item-row[hidden],.eco-age.sheet .ea-inventory-group[hidden],.eco-age.sheet .ea-group-no-matches[hidden]{display:none!important}
+.eco-age.sheet .ea-group-no-matches{margin:0;padding:10px;color:#516455}
+.eco-age.sheet .ea-inventory-help{margin:5px 0;font-size:12px}
+.eco-age.sheet .ea-inventory-group h3{position:relative}
+.eco-age.sheet .ea-item-buttons button{min-height:29px}
+.eco-age.sheet .ea-stat,.eco-age.sheet .ea-vitals>*{min-width:0}
+@media(max-width:600px){.eco-age.sheet .ea-head{padding:9px 11px;gap:8px}.eco-age.sheet .ea-head img{width:46px;height:46px}.eco-age.sheet input.ea-name{font-size:19px}.eco-age.sheet .ea-body{padding:10px 12px 18px}.eco-age.sheet .ea-tabs{padding:0 5px}.eco-age.sheet .ea-tabs a{padding:9px 10px}.eco-age.sheet .ea-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.eco-age.sheet .ea-item-buttons{padding-left:0;gap:6px}.eco-age.sheet .ea-item-buttons button{min-height:32px}}
+@media(prefers-reduced-motion:reduce){.eco-age.sheet *{scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+/* Step 34: unobtrusive read-only character setup review */
+.eco-age .ea-readiness{border:1px solid rgba(183,139,71,.6);border-radius:6px;padding:.65rem .8rem;margin:.55rem 0 1rem;background:rgba(45,35,24,.32)}
+.eco-age .ea-readiness p{margin:.3rem 0;line-height:1.45}
+.eco-age .ea-readiness-warning{border-left:3px solid #bd8b44;padding-left:.55rem}
+
+.ea-color-pools .ea-pool{display:flex;justify-content:space-between;border-left:4px solid var(--ea-pool-color);padding:7px;background:#20252b;color:#f2eee5}.ea-pool-red{--ea-pool-color:#e94b43}.ea-pool-blue{--ea-pool-color:#3da5ff}.ea-pool-green{--ea-pool-color:#6bd765}.ea-pool-yellow{--ea-pool-color:#e9cd43}.ea-pool-dark{--ea-pool-color:#ac70ef}.ea-pool-light{--ea-pool-color:#e9f4ff}

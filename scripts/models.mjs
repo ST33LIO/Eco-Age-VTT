@@ -1,4 +1,5 @@
 import {STATS,SAVES,derive,clamp,veyraliUpdate} from "./rules.mjs";
+import {ECO_COLORS,colored,totalPools} from "./eco-pools.mjs";
 import {partyTokenData} from "./party-art.mjs";
 const F=foundry.data.fields;
 const str=(initial="")=>new F.StringField({required:true,nullable:false,initial});
@@ -9,7 +10,7 @@ const numbers=keys=>obj(Object.fromEntries(keys.map(k=>[k,num()])));
 export class PersonData extends foundry.abstract.TypeDataModel {
  static defineSchema(){return {
   tokenForms:obj({active:str(),human:str(),dragon:str(),until:num(0)}),race:str(),career:str(),customRace:str(),level:num(1,1),humanCore:str(),humanSecondary:str(),humanSkill:str(),
-  base:numbers(Object.keys(STATS)),targets:numbers(Object.keys(SAVES)),health:pool(),eco:pool(),
+  base:numbers(Object.keys(STATS)),targets:numbers(Object.keys(SAVES)),health:pool(),eco:pool(),ecoPoolsEnabled:new F.BooleanField({initial:false}),ecoPools:obj(Object.fromEntries(ECO_COLORS.map(c=>[c,pool()]))),
   saveAdjust:numbers(Object.keys(SAVES)),saveMods:numbers(Object.keys(SAVES)),record:new F.ObjectField(),ecoOverride:num(-1,-1),
   hpBonus:num(),ecoBonus:num(),hpOverride:num(0,0),defenseBonus:num(),initBonus:num(),baseSpeed:num(30,0),armorId:str(),
   rests:num(0,0),boost:num(0,0),fuel:num(0,0),tempHp:num(0,0),credits:numbers(["orbs","cells","gems","rations","water"]),
@@ -21,7 +22,7 @@ export class ItemData extends foundry.abstract.TypeDataModel {
  static defineSchema(){return {description:str(),source:str(),price:str(),group:str("skill"),slotOverride:num(-1,-1),
   stat:str("agi"),proficiency:str(),damage:str(),range:str(),shots:num(1,1),resource:str("none"),cost:num(0,0),
   attackTotal:new F.NumberField({nullable:true,initial:null,integer:true}),trainingBonus:num(3),recordedAttack:str(),recordedCost:str(),
-  stock:num(0,0),capacity:num(0,0),quantity:num(1,0),armor:num(),speedAdjust:num(),mechanic:str(),color:str(),check:new F.BooleanField({initial:true}),
+  stock:num(0,0),capacity:num(0,0),ammoItemId:str(),quantity:num(1,0),armor:num(),speedAdjust:num(),mechanic:str(),color:str(),check:new F.BooleanField({initial:true}),
   shape:str("single"),timing:str("Action"),platform:str(),requireRace:str(),requireClass:str(),requireAffinity:str(),minLevel:num(1,1),period:str(),limit:num(0,0),used:num(0,0),variableCost:num(0,0)};}
 }
 export class EcoActor extends Actor {
@@ -29,7 +30,8 @@ export class EcoActor extends Actor {
   super.prepareDerivedData();
   const s=this.system,d=derive(s,Array.from(this.items),this.type);
   s.derived=d;s.health.max=d.hp;s.eco.max=d.eco;
-  s.health.value=clamp(s.health.value,d.hp);s.eco.value=clamp(s.eco.value,d.eco);
+  s.health.value=clamp(s.health.value,d.hp);
+  if(colored(s)){for(const c of ECO_COLORS)s.ecoPools[c].value=clamp(s.ecoPools[c].value,s.ecoPools[c].max);const total=totalPools(s);s.eco.value=total.value;s.eco.max=total.max;d.eco=total.max;}else s.eco.value=clamp(s.eco.value,d.eco);
  }
  getRollData(){return {...super.getRollData(),initiative:this.system.derived.initiative,...this.system.derived.scores};}
  async _preCreate(data,options,user){
@@ -63,7 +65,12 @@ export class EcoActor extends Actor {
    foundry.utils.setProperty(delta,"system.tokenForms.until",0);
   }
   const d=derive(next,Array.from(this.items),this.type);
-  for(const [key,max] of [["health",d.hp],["eco",d.eco]]){
+  if(colored(next)){
+   for(const c of ECO_COLORS){const p=next.ecoPools[c];if(Object.hasOwn(delta.system?.ecoPools??{},c))foundry.utils.setProperty(delta,"system.ecoPools."+c+".value",clamp(p.value,p.max));}
+   // Aggregate Eco is display-only once split. Do not persist it as a spendable pool.
+   if(delta.system.eco)delete delta.system.eco;
+  }
+  for(const [key,max] of (colored(next)?[["health",d.hp]]:[["health",d.hp],["eco",d.eco]])){
    const old=this.system[key];
    const explicit=Object.hasOwn(delta.system?.[key]??{},"value");
    if(explicit||max!==old.max){

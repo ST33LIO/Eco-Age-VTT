@@ -1,3 +1,4 @@
+import {colored,coloredRest} from "./eco-pools.mjs";
 export const CORE = {mgt:"Might",grt:"Grit",agi:"Agility",int:"Intellect",ins:"Instinct",pre:"Presence"};
 export const SECONDARY = {pcp:"Perception",att:"Attractiveness"};
 export const STATS = {...CORE,...SECONDARY};
@@ -78,6 +79,6 @@ export function interpret(face,total,target){if(face===1)return "Automatic failu
 export function rest(s,kind){
  if(kind==="short" && s.rests>=2)return null;
  const full=kind==="full";
- return {"system.eco.value":full?s.eco.max:clamp(s.eco.value+Math.floor(s.eco.max/2),s.eco.max),"system.rests":full?0:s.rests+1};
+ return {...(colored(s)?coloredRest(s,kind):{"system.eco.value":full?s.eco.max:clamp(s.eco.value+Math.floor(s.eco.max/2),s.eco.max)}),"system.rests":full?0:s.rests+1};
 }
 

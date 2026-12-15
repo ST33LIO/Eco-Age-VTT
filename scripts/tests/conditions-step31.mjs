@@ -1,0 +1,12 @@
+import {attackConditionModifier,conditionIsActive} from "../conditions.mjs";
+import assert from "node:assert/strict";
+const t=(label,expiresAt)=>[{label,expiresAt}];
+assert.equal(attackConditionModifier("Choked",[],1),-2);
+assert.equal(attackConditionModifier("Choked (2 rounds)",[],1),-2);
+assert.equal(attackConditionModifier("Tagged",[],1),0);
+assert.equal(attackConditionModifier("",t("Choked",3),2),-2);
+assert.equal(attackConditionModifier("",t("Choked",3),3),0);
+assert.equal(attackConditionModifier("",t("Stunned",4),3),0);
+assert.equal(conditionIsActive("CHOKED (duration per GM)",[],"choked"),true);
+assert.equal(conditionIsActive("Not Choked",[],"choked"),false);
+console.log("Step 31: 8 condition helper assertions passed");
