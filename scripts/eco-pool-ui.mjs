@@ -23,9 +23,9 @@ export function previewApprovedParty(){if(!game.user.isGM)throw Error('GM only.'
 export async function applyApprovedParty(){
  if(!game.user.isGM)throw Error('GM only.');
  const before=previewApprovedParty();if(before.blocked)throw Error('Approved migration blocked; review preview. No changes applied.');
- if(!await Dialog.confirm({title:'Apply approved Step 68 Eco allocations',content:'<p>Apply the approved five character allocations and three Yuri staff colors. Already configured characters are skipped, preserving spent Eco. Back up your campaign first.</p>',defaultYes:false}))return {cancelled:true};
+ if(!await foundry.appv1.api.Dialog.confirm({title:'Apply approved Step 68 Eco allocations',content:'<p>Apply the approved five character allocations and three Yuri staff colors. Already configured characters are skipped, preserving spent Eco. Back up your campaign first.</p>',defaultYes:false}))return {cancelled:true};
  const plan=approvedPartyPlan(game.actors);if(plan.blocked||JSON.stringify(plan)!==JSON.stringify(before))throw Error('Live data changed; run preview again. No changes applied.');
- saveDataToFile(JSON.stringify({actors:plan.rows.map(r=>game.actors.get(r.id).toObject()),plan},null,2),'application/json',`eco-age-step68-pre-migration-${Date.now()}.json`);
+ foundry.utils.saveDataToFile(JSON.stringify({actors:plan.rows.map(r=>game.actors.get(r.id).toObject()),plan},null,2),'application/json',`eco-age-step68-pre-migration-${Date.now()}.json`);
  const applied=[];
  try{
   const y=game.actors.get('WDzMMcmruvHXilkV');
@@ -40,7 +40,7 @@ export async function applyApprovedParty(){
  }catch(e){console.error('Eco Age | Step68 migration stopped',applied,e);ui.notifications.error('Migration stopped; check console and backup. Already completed changes were retained.');throw e;}
  ui.notifications.info('Approved Eco allocations applied; already configured balances preserved.');return {applied,preview:previewApprovedParty()};
 }
-Hooks.once('ready',()=>{if(!game.user.isGM)return;game.ecoAgeResources={allocateCapacity:allocateProgression,reviewCapacity:()=>{const rows=[...game.actors].filter(a=>a.type==='character').map(capacityReview);console.table(rows.map(({name,level,legacyFormulaReference,allocatedTotal,status})=>({name,level,legacyFormulaReference,allocatedMax:allocatedTotal.max,status})));return rows;},previewApprovedParty,applyApprovedParty,configure:configureEcoPools,resetScene:resetClusterAllowance,preview:()=>{const result=resourceOverview();console.table(result.map(a=>({name:a.name,configured:a.configured,legacy:a.legacy?.value,unassigned:a.unassigned.map(i=>i.name).join(', ')})));return result;},exportReport:()=>{const result={step:69,revision:"B",capacity:[...game.actors].filter(a=>a.type==='character').map(a=>({name:a.name,uuid:a.uuid,...capacityPlan(a)})),actors:resourceOverview()};saveDataToFile(JSON.stringify(result,null,2),'application/json',`eco-age-step69-resources-${Date.now()}.json`);return result;}};});
+Hooks.once('ready',()=>{if(!game.user.isGM)return;game.ecoAgeResources={allocateCapacity:allocateProgression,reviewCapacity:()=>{const rows=[...game.actors].filter(a=>a.type==='character').map(capacityReview);console.table(rows.map(({name,level,legacyFormulaReference,allocatedTotal,status})=>({name,level,legacyFormulaReference,allocatedMax:allocatedTotal.max,status})));return rows;},previewApprovedParty,applyApprovedParty,configure:configureEcoPools,resetScene:resetClusterAllowance,preview:()=>{const result=resourceOverview();console.table(result.map(a=>({name:a.name,configured:a.configured,legacy:a.legacy?.value,unassigned:a.unassigned.map(i=>i.name).join(', ')})));return result;},exportReport:()=>{const result={step:69,revision:"B",capacity:[...game.actors].filter(a=>a.type==='character').map(a=>({name:a.name,uuid:a.uuid,...capacityPlan(a)})),actors:resourceOverview()};foundry.utils.saveDataToFile(JSON.stringify(result,null,2),'application/json',`eco-age-step69-resources-${Date.now()}.json`);return result;}};});
 
 export async function allocateProgression(actor){
  if(!game.user.isGM)return;

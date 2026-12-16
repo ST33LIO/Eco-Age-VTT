@@ -7,8 +7,27 @@ const num=(initial=0,min)=>new F.NumberField({required:true,nullable:false,integ
 const obj=fields=>new F.SchemaField(fields);
 const pool=()=>obj({value:num(0,0),max:num(0,0)});
 const numbers=keys=>obj(Object.fromEntries(keys.map(k=>[k,num()])));
+// V14: prepare transient data in the system model's documented post-effect lifecycle.
+// The existing Eco Age formulas and resource clamping are unchanged.
+function prepareEcoDerived(actor,s=actor.system){
+ const d=derive(s,Array.from(actor.items),actor.type);
+ s.derived=d;s.health.max=d.hp;s.eco.max=d.eco;
+ s.health.value=clamp(s.health.value,d.hp);
+ if(colored(s)){for(const c of ECO_COLORS)s.ecoPools[c].value=clamp(s.ecoPools[c].value,s.ecoPools[c].max);const total=totalPools(s);s.eco.value=total.value;s.eco.max=total.max;d.eco=total.max;}else s.eco.value=clamp(s.eco.value,d.eco);
+ return d;
+}
+// Last-resort recovery for an actor opened before its derived data has been
+// prepared. Never fabricate a save DN, defense or trait score.
+export function ensureEcoDerived(actor){
+ const s=actor?.system,d=s?.derived;
+ if(d?.saves&&d?.scores&&d?.slots&&Array.isArray(d?.free))return d;
+ if(!s?.base||!s?.health||!s?.eco||!actor?.items)throw new Error("Eco Age: actor system data is not initialized ("+(actor?.type??"unknown")+"/"+(s?.constructor?.name??"unknown")+").");
+ return prepareEcoDerived(actor,s);
+}
 export class PersonData extends foundry.abstract.TypeDataModel {
  static defineSchema(){return {
+  // Derived values are calculated locally and excluded from database serialization.
+  derived:new F.ObjectField({required:true,nullable:false,initial:()=>({}),persisted:false}),
   tokenForms:obj({active:str(),human:str(),dragon:str(),until:num(0)}),race:str(),career:str(),customRace:str(),level:num(1,1),humanCore:str(),humanSecondary:str(),humanSkill:str(),
   base:numbers(Object.keys(STATS)),targets:numbers(Object.keys(SAVES)),health:pool(),eco:pool(),ecoPoolsEnabled:new F.BooleanField({initial:false}),ecoPools:obj(Object.fromEntries(ECO_COLORS.map(c=>[c,pool()]))),
   saveAdjust:numbers(Object.keys(SAVES)),saveMods:numbers(Object.keys(SAVES)),record:new F.ObjectField(),ecoOverride:num(-1,-1),
@@ -17,6 +36,10 @@ export class PersonData extends foundry.abstract.TypeDataModel {
   modes:obj({morph:str(),gunstaff:str(),sprayer:str()}),
   hullMax:num(0,0),faction:str(),reputation:str(),callsign:str(),affinity:str(),augment:str(),replaced:str(),guise:str(),notes:str(),conditions:str(),resistances:str(),vehicleRole:str()
  };}
+ prepareDerivedData(){
+  super.prepareDerivedData();
+  if(this.parent?.items)prepareEcoDerived(this.parent,this);
+ }
 }
 export class ItemData extends foundry.abstract.TypeDataModel {
  static defineSchema(){return {description:str(),source:str(),price:str(),group:str("skill"),slotOverride:num(-1,-1),
@@ -25,15 +48,13 @@ export class ItemData extends foundry.abstract.TypeDataModel {
   stock:num(0,0),capacity:num(0,0),ammoItemId:str(),quantity:num(1,0),armor:num(),speedAdjust:num(),mechanic:str(),color:str(),check:new F.BooleanField({initial:true}),
   shape:str("single"),timing:str("Action"),platform:str(),requireRace:str(),requireClass:str(),requireAffinity:str(),minLevel:num(1,1),period:str(),limit:num(0,0),used:num(0,0),variableCost:num(0,0)};}
 }
-export class EcoActor extends Actor {
+export class EcoActor extends foundry.documents.Actor {
  prepareDerivedData(){
   super.prepareDerivedData();
-  const s=this.system,d=derive(s,Array.from(this.items),this.type);
-  s.derived=d;s.health.max=d.hp;s.eco.max=d.eco;
-  s.health.value=clamp(s.health.value,d.hp);
-  if(colored(s)){for(const c of ECO_COLORS)s.ecoPools[c].value=clamp(s.ecoPools[c].value,s.ecoPools[c].max);const total=totalPools(s);s.eco.value=total.value;s.eco.max=total.max;d.eco=total.max;}else s.eco.value=clamp(s.eco.value,d.eco);
+  // PersonData has already prepared the values in the normal V14 lifecycle.
+  ensureEcoDerived(this);
  }
- getRollData(){return {...super.getRollData(),initiative:this.system.derived.initiative,...this.system.derived.scores};}
+ getRollData(){const d=ensureEcoDerived(this);return {...super.getRollData(),initiative:d.initiative,...d.scores};}
  async _preCreate(data,options,user){
   if(await super._preCreate(data,options,user)===false)return false;
   const renamed=veyraliUpdate(this.system);

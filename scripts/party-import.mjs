@@ -20,7 +20,7 @@ export async function importParty(raw=null){
    const match=()=>game.actors.find(a=>(id&&a.getFlag("eco-age","sheetId")===id)||a.name.trim().toLowerCase()===data.name.trim().toLowerCase());
    if(match()){skipped.push(data.name);continue;}
    delete data._id;delete data.folder;delete data._stats;
-   const actor=await Actor.create(data,{keepEmbeddedIds:true});
+   const actor=await foundry.documents.Actor.create(data,{keepEmbeddedIds:true});
    if(!actor)throw Error("Could not create "+data.name);
    created.push(actor.name);
   }
@@ -37,10 +37,11 @@ async function perform(file,fromFile){
  catch(e){console.error("Eco Age sheet import",e);ui.notifications.error(e.message);}
 }
 Hooks.on("renderActorDirectory",(_app,html)=>{
+ html=$(html);
  if(!game.user.isGM||html.find("[data-party-import]").length)return;
  const button=$('<button type="button" data-party-import><i class="fas fa-file-import"></i> Import Eco Age sheets</button>');
  const footer=html.find(".directory-footer");(footer.length?footer:html).append(button);
- button.on("click",()=>new Dialog({title:"Import Eco Age character sheets",content:'<p>Add the five included characters or select an Eco Age sheet export. Matching names and previously imported sheet IDs are skipped.</p><label>Sheet export <input type="file" accept=".json,application/json"></label>',buttons:{
+ button.on("click",()=>new foundry.appv1.api.Dialog({title:"Import Eco Age character sheets",content:'<p>Add the five included characters or select an Eco Age sheet export. Matching names and previously imported sheet IDs are skipped.</p><label>Sheet export <input type="file" accept=".json,application/json"></label>',buttons:{
  party:{label:"Import included party",callback:()=>perform(null,false)},file:{label:"Import selected JSON",callback:html=>perform(html.find("input[type=file]")[0]?.files[0],true)},cancel:{label:"Cancel"}},default:"party"}).render(true));
 });
 

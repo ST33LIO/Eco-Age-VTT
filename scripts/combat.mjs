@@ -52,7 +52,7 @@ export function combatPayload({item, origin, targets, healing=false, damageType=
 }
 function responsibleGM(){
  // Deterministic single writer across clients; no duplicate damage when multiple GMs are connected.
- return game.users.filter(u=>u.isGM && u.active).sort((a,b)=>a.id.localeCompare(b.id))[0]??null;
+ return game.users.activeGM??null;
 }
 const optionText=(value,allowed,fallback)=>allowed[value]?value:fallback;
 const validTargets=(payload,source)=>{
@@ -94,15 +94,15 @@ function targetSave(actor,configuration){
  if(!stat||printed===null)return null;
  return {key:kind,label:stat.toUpperCase()+" check",mode:"normal",needed:Math.max(2,Math.min(20,printed-n(actor.system.derived.scores[stat]))),bonus:n(actor.system.derived.scores[stat]),target:printed,stat,source:"Printed attribute check DN"};
 }
-async function makeSave(actor,config,attacker,itemName){
+async function makeSave(actor,config,attacker,itemName,visibility={}){
  const p=targetSave(actor,config);
  if(!p)return {ok:false,why:"No valid save target or printed check DN"};
- const roll=await new Roll("1d20").evaluate();
+ const roll=await new foundry.dice.Roll("1d20").evaluate();
  const outcome=resultFor(p,roll.total);
- await roll.toMessage({speaker:ChatMessage.getSpeaker({actor,token:actor.token??undefined}),
-   flavor:`<strong>Automatic ${clean(p.label)}</strong> vs ${clean(itemName)} · DN ${p.target} · ${clean(outcome.outcome)} (needs ${p.needed}+ on the d20)`,
+ await roll.toMessage({speaker:foundry.documents.ChatMessage.getSpeaker({actor,token:actor.token??undefined}),
+   ...visibility, flavor:`<strong>Automatic ${clean(p.label)}</strong> vs ${clean(itemName)} · DN ${p.target} · ${clean(outcome.outcome)} (needs ${p.needed}+ on the d20)`,
    flags:{[NS]:{automaticSave:{source:attacker,item:itemName,sourceType:p.source,target:p.target,result:outcome}}}},
-   {rollMode:game.settings.get("core","rollMode")});
+   {messageMode:visibility.blind?"blind":visibility.whisper?.length?"gm":"public"});
  return {ok:true,saved:outcome.success,outcome,p};
 }
 async function updateHealth(actor,raw,category,healing){
@@ -129,11 +129,11 @@ function damageForSave(raw,mode){
  if(mode==="half")return Math.floor(Math.max(0,raw)/2);
  return Math.max(0,raw);
 }
-async function applyOne(source,token,payload,raw,itemName){
+async function applyOne(source,token,payload,raw,itemName,visibility){
  const target=token.actor,conf=payload.save??{},heal=payload.healing;
  let reductionMode="full", saved=null, condition="";
  if(!heal && conf.type && conf.type!=="none"){
-  const result=await makeSave(target,conf,source,itemName);
+  const result=await makeSave(target,conf,source,itemName,visibility);
   if(!result.ok)return {name:target.name,error:result.why};
   saved=result.saved;
   reductionMode=optionText(saved?conf.success:conf.failure,DAMAGE_OPTIONS,"full");
@@ -144,7 +144,7 @@ async function applyOne(source,token,payload,raw,itemName){
  // Per the saved Metal Head rule: hostile Light Eco damage prompts a Grit DN 12
  // check to maintain Human Guise, separate from any attack-specific saving throw.
  if(!heal && payload.category==="lightEco" && target.system.race==="Metal Head" && target.system.tokenForms?.active==="human"){
-  const guiseSave=await makeSave(target,{type:"grt-check",dn:12},source,"Human Guise (Light Eco damage)");
+  const guiseSave=await makeSave(target,{type:"grt-check",dn:12},source,"Human Guise (Light Eco damage)",visibility);
   if(guiseSave.ok && !guiseSave.saved){await target.update(endingGuise());condition=[condition,"Human Guise ended"].filter(Boolean).join("; ");}
  }
  return {name:target.name,save:saved,mode:reductionMode,condition,applied:hp.applied,old:hp.before,hp:hp.after,temp:hp.tempAfter,absorbed:hp.absorbed??0,reduction:hp.reduction};
@@ -156,7 +156,7 @@ async function summarize(message,payload,results){
   (r.reduction?` (typed resistance ${r.reduction>0?"−":"+"}${Math.abs(r.reduction)})`:"")+
   (r.save===null?"":` · save ${r.save?"succeeded":"failed"}`)+
   (r.condition?` · ${clean(r.condition)}`:""));
- await ChatMessage.create({speaker:{alias:"Eco Age • Combat"},content:`<section class="ea-chat"><strong>Applied results</strong><p>${lines.join("<br>")}</p></section>`,flags:{[NS]:{appliedFrom:message.id}}});
+ await foundry.documents.ChatMessage.create({whisper:Array.from(message.whisper??[]),blind:message.blind,speaker:{alias:"Eco Age • Combat"},content:`<section class="ea-chat"><strong>Applied results</strong><p>${lines.join("<br>")}</p></section>`,flags:{[NS]:{appliedFrom:message.id}}});
 }
 async function processCombat(message){
  const payload=message.getFlag(NS,"combat");
@@ -167,8 +167,9 @@ async function processCombat(message){
  try{
   const scene=game.scenes.get(payload.scene),origin=scene?.tokens.get(payload.origin);
   if(!origin?.actor || !origin.actor.items.get(payload.itemId))return;
-  const author=game.users.get(message.user?.id??message.userId);
-  if(author && !author.isGM && !origin.actor.testUserPermission(author,"OWNER"))return;
+  const author=message.author;
+  if(!author)return;
+  if(!author.isGM && !origin.actor.testUserPermission(author,"OWNER"))return;
   // Never allow combat metadata to affect other scenes, actors, or non-targeted tokens.
   if(message.speaker?.actor && message.speaker.actor!==origin.actor.id && message.speaker.actor!==origin.actor._id && message.speaker.actor!==origin.actor.parent?.actorId) return;
   const idx=n(payload.rollIndex);
@@ -179,7 +180,7 @@ async function processCombat(message){
   const item=origin.actor.items.get(payload.itemId),raw=Math.max(0,Math.floor(damageRoll.total));
   const result=[];
   for(const token of targets){
-   try{result.push(await applyOne(origin.actor.name,token,payload,raw,item.name));}
+   try{result.push(await applyOne(origin.actor.name,token,payload,raw,item.name,{whisper:Array.from(message.whisper??[]),blind:message.blind}));}
    catch(error){console.error("Eco Age | Auto combat",error);result.push({name:token.actor?.name??token.name,error:error.message});}
   }
   await summarize(message,payload,result);
@@ -206,7 +207,7 @@ async function configItem(item){
  </form>`;
  const result=await new Promise(resolve=>{
   let done=false;const finish=x=>{if(!done){done=true;resolve(x);}};
-  new Dialog({title:`Eco Age · Automated combat: ${item.name}`,content,buttons:{
+  new foundry.appv1.api.Dialog({title:`Eco Age · Automated combat: ${item.name}`,content,buttons:{
    save:{label:"Save settings",callback:html=>{const f=html.find("form")[0];finish(Object.fromEntries(new FormData(f)));}},cancel:{label:"Cancel",callback:()=>finish(null)}
   },default:"save",close:()=>finish(null)}).render(true);
  });
@@ -219,6 +220,7 @@ async function configItem(item){
  ui.notifications.info(`Combat automation saved for ${item.name}`);
 }
 Hooks.once("init",()=>{
+ game.settings.register(NS,"incomingWardWindow",{name:"GM incoming attack Ward window",hint:"Before targeted attacks in active combat, the GM may resolve eligible Ward reactions. Touch and ally requirements remain GM-adjudicated. Disable for manual reactions.",scope:"world",config:true,type:Boolean,default:true});
  game.settings.register(NS,"automaticCombat",{name:"Automatically apply targeted Health and saving throws",hint:"A GM must be online. Uses rolled damage on successful targeted attacks, selected save rules and token-specific Health. Untargeted rolls remain manual.",scope:"world",config:true,type:Boolean,default:true});
 });
 Hooks.on("createChatMessage",message=>{

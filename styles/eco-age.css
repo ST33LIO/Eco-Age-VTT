@@ -18,9 +18,7 @@
 
 .eco-age .ea-paper details{border:1px solid #bdcabc;background:#faf9ef;padding:8px 10px;margin:6px 0;border-radius:4px}.eco-age .ea-paper summary{cursor:pointer;font-weight:600;color:#284b40}.eco-age .ea-paper .ea-grid{margin:8px 0}.eco-age .ea-paper .wide{grid-column:1/-1}.eco-age .ea-paper article{border-top:1px solid #c9d2c2;padding:6px 0}.eco-age .ea-paper input[type=checkbox]{display:block;width:18px}.eco-age .ea-paper h2{margin-top:4px}
 .eco-age .ea-save-help{font-size:12px;margin:4px 0 9px}.eco-age .ea-save-tile{display:flex;flex-direction:column;min-width:0}.eco-age .ea-save-tile strong{display:block;font:700 21px Georgia,serif;margin:3px auto}.eco-age .ea-save-tile .ea-save-options{font-size:11px;background:transparent;border:0;text-decoration:underline}.ea-save-form{padding:4px 8px}.ea-save-form label{display:block;margin:7px 0}.ea-save-form select,.ea-save-form input{width:100%;display:block}.ea-save-form [data-preview]{margin:9px 0;padding:8px;background:#e1ebdd;color:#19372e}.ea-save-card p{margin:5px 0}.ea-save-card summary{cursor:pointer;text-decoration:underline}
-.eco-age.sheet label {
-    color: #eee;
-}
+/* Labels follow their local light or dark surface; see contrast rules below. */
 /* Step 23: grouped inventory with consistent Jak II-inspired bronze/metal framing. */
 .eco-age.sheet .ea-inventory{display:grid;gap:12px;margin:12px 0 20px}
 .eco-age.sheet .ea-inventory-group{border:1px solid #a48b55;border-radius:5px;background:#f6f4e9;overflow:hidden}
@@ -55,7 +53,7 @@
 .eco-age.sheet .ea-tabs a{flex:0 0 auto;cursor:pointer}
 .eco-age.sheet .ea-tabs a:focus-visible,.eco-age.sheet button:focus-visible,.eco-age.sheet input:focus-visible,.eco-age.sheet select:focus-visible,.eco-age.sheet textarea:focus-visible,.eco-age.sheet summary:focus-visible{outline:3px solid #c28b30;outline-offset:2px}
 .eco-age.sheet .ea-body{scrollbar-gutter:stable}
-.eco-age.sheet .ea-body label{color:#273d36}
+/* Body labels are styled by surface, not by a blanket label color. */
 .eco-age.sheet .ea-head .ea-name{color:#fff}
 .eco-age.sheet .ea-inventory-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;margin:9px 0;background:#e6e8dd;border:1px solid #a8b19b;border-radius:5px}
 .eco-age.sheet .ea-inventory-tools label{font-weight:700;white-space:nowrap}
@@ -76,3 +74,73 @@
 .eco-age .ea-readiness-warning{border-left:3px solid #bd8b44;padding-left:.55rem}
 
 .ea-color-pools .ea-pool{display:flex;justify-content:space-between;border-left:4px solid var(--ea-pool-color);padding:7px;background:#20252b;color:#f2eee5}.ea-pool-red{--ea-pool-color:#e94b43}.ea-pool-blue{--ea-pool-color:#3da5ff}.ea-pool-green{--ea-pool-color:#6bd765}.ea-pool-yellow{--ea-pool-color:#e9cd43}.ea-pool-dark{--ea-pool-color:#ac70ef}.ea-pool-light{--ea-pool-color:#e9f4ff}
+
+
+/* Step 71C.4 UI contrast hotfix — CSS only.
+ * Keep the parchment sheet readable and the bronze HUD/header light-on-dark.
+ * Scoped to the Eco Age system; no global Foundry or module selectors. */
+.eco-age.sheet .ea-body,
+.eco-age.sheet .ea-item-fields {
+    color: #22322e;
+}
+.eco-age.sheet .ea-body label,
+.eco-age.sheet .ea-item-fields label {
+    color: #22322e;
+    text-shadow: none;
+}
+/* Vitals are dark bronze plates, even without the optional visual overhaul.
+ * Set foreground AND background together so the label exception is safe. */
+.eco-age.sheet .ea-body .ea-vitals > * {
+    color: #fff2d5;
+    background: linear-gradient(#4b3d32, #292929);
+    border: 1px solid #91734f;
+    border-left: 3px solid #d9aa69;
+    border-radius: 4px;
+}
+.eco-age.sheet .ea-body .ea-vitals small { color: #e3cfac; }
+.eco-age.sheet .ea-body .ea-vitals input:not([type=checkbox]):not([type=radio]) {
+    color: #fff2d5;
+    background: #221d1b;
+    border: 1px solid #a48862;
+}
+/* Normal sheet fields live on light parchment. Exclude vitals and checkboxes. */
+.eco-age.sheet :is(.ea-body, .ea-item-fields) :is(input:not([type=checkbox]):not([type=radio]), select, textarea):not(.ea-vitals *) {
+    color: #22322e;
+    background: #fff8e9;
+    border: 1px solid #9e9982;
+    text-shadow: none;
+}
+.eco-age.sheet :is(.ea-body, .ea-item-fields) :is(input, textarea):not(.ea-vitals *)::placeholder {
+    color: #52635a;
+    opacity: 1;
+}
+.eco-age.sheet .ea-head small { color: #f0dfc3; }
+.eco-age.sheet .ea-head .ea-name { color: #fff5dc; }
+.eco-age.sheet .ea-head .ea-reference {
+    color: #fff5dc;
+    background: #284d46;
+}
+.eco-age.sheet .ea-head .ea-reference:hover,
+.eco-age.sheet .ea-head .ea-reference:focus-visible {
+    color: #fff5dc;
+    background: #365b51;
+}
+.eco-age.sheet .ea-body .ea-readiness {
+    background: #e9dfcb;
+    color: #22322e;
+}
+/* Standalone system roll forms: pair a light form surface with dark text. */
+.ea-prompt, .ea-save-form {
+    color: #22322e;
+    background: #f4f2e8;
+}
+.ea-prompt label, .ea-save-form label { color: #22322e; }
+:is(.ea-prompt, .ea-save-form) :is(input:not([type=checkbox]):not([type=radio]), select, textarea) {
+    color: #22322e;
+    background: #fff8e9;
+    border: 1px solid #9e9982;
+}
+:is(.ea-prompt, .ea-save-form) :is(input, textarea)::placeholder {
+    color: #52635a;
+    opacity: 1;
+}

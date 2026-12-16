@@ -1,3 +1,5 @@
+import {incomingWard} from "./incoming-ward.mjs";
+import {reactionKind,planReaction,reactionOverride} from "./reactions.mjs";
 import {isSurge,surgePending,surgeRecovery} from "./staff-surge.mjs";
 import {isWard,wardTarget,applyWard,clearOutsideWard} from "./staff-ward.mjs";
 import {validateProgression} from "./capacity-progression.mjs";
@@ -35,15 +37,19 @@ function serverLimit(actor,item){
 }
 function actorFor(uuid){
  // Foundry V12 fromUuidSync supports embedded token actor UUIDs, including unlinked tokens.
- try { const a=fromUuidSync(uuid);return a?.documentName === 'Actor' ? a : null; } catch {return null;}
+ try { const a=foundry.utils.fromUuidSync(uuid);return a?.documentName === 'Actor' ? a : null; } catch {return null;}
 }
-async function transact({actorUuid,userId,type,itemId,ammoId,amount,shots,unitCost,limit,modeId,stamp,superNova,period,crystalId,sceneId,pools,wardTokenUuid}){
+async function transact({actorUuid,userId,type,itemId,ammoId,amount,shots,unitCost,limit,modeId,stamp,superNova,period,crystalId,sceneId,pools,wardTokenUuid,reactionMode}){
  const a=actorFor(actorUuid);
  if(!senderCanOwn(a,userId))throw Error('Character ownership or actor unavailable.');
  if(!valid(amount)||!valid(shots)||!valid(unitCost)||!valid(limit))throw Error('Invalid resource request.');
- const noItem=['recover','resetClusters','configurePools','progressPools','guise','surgeCheck'];
+ const noItem=['recover','resetClusters','configurePools','progressPools','guise','surgeCheck','reactionOverride'];
  const item=noItem.includes(type)?null:a.items.get(itemId);
  if(!noItem.includes(type)&&!item)throw Error('Weapon or ability is no longer owned.');
+ if(type==='reactionOverride'){
+  if(!game.users.get(userId)?.isGM)throw Error('Only the GM may restore a tracked Reaction.');
+  await a.update({'flags.eco-age.reactionState':reactionOverride(a)});return {restored:true};
+ }
  if(type==='surgeCheck'){
   if(!surgePending(a))return {bonus:0};
   await a.update({'flags.eco-age.surgePending':false});return {bonus:2};
@@ -107,7 +113,7 @@ async function transact({actorUuid,userId,type,itemId,ammoId,amount,shots,unitCo
   const values=(period==='short'||period==='full')?rest(a.system,period):null;
   if((period==='short'||period==='full')&&!values)throw Error('Short-rest allowances exhausted.');
   const periods={short:['short'],full:['short','full'],encounter:['encounter','turn'],session:['session'],turn:['turn'],day:['day']}[period];
-  const changes=a.items.filter(i=>i.system.used&&(!isSurge(i)||game.users.get(userId)?.isGM)&&(periods.includes(i.system.period)||(period==='day'&&i.system.mechanic==='superNova'))).map(i=>({_id:i.id,'system.used':0}));
+  const changes=a.items.filter(i=>i.system.used&&((!isSurge(i)&&reactionKind(i)!=='monk')||game.users.get(userId)?.isGM)&&(periods.includes(i.system.period)||(period==='day'&&i.system.mechanic==='superNova'))).map(i=>({_id:i.id,'system.used':0}));
   // A recovery updates two Foundry document scopes; retain a snapshot for
   // best-effort compensation if the second write fails.
   const oldUsed=changes.map(c=>({_id:c._id,'system.used':Number(a.items.get(c._id).system.used)}));
@@ -132,8 +138,10 @@ async function transact({actorUuid,userId,type,itemId,ammoId,amount,shots,unitCo
  // set superNova=true to bypass the normal costs. Check authoritative state.
  if((modeId || '') !== (s.platform || ''))throw Error('Weapon platform changed.');
  if(s.platform && a.system.modes?.[s.platform]!==item.id)throw Error('Equipped mode changed.');
+ const reaction=planReaction(a,item,reactionMode);
+ if(reactionKind(item)&&reactionKind(item)!=='ward'&&(s.requireRace&&canonicalRace(a.system.race)!==canonicalRace(s.requireRace)||s.requireClass&&a.system.career!==s.requireClass||s.requireAffinity&&a.system.affinity!==s.requireAffinity||Number(a.system.level)<Number(s.minLevel??1)))throw Error('This actor does not meet the reaction prerequisites.');
  const turn=currentTurnStamp(a);
- if(turn && a.getFlag('eco-age','modeSwitchTurn')===turn)throw Error('Mode switching spent this turn.');
+ if(!reaction&&turn && a.getFlag('eco-age','modeSwitchTurn')===turn)throw Error('Mode switching spent this turn.');
  const actualLimit=serverLimit(a,item);
  if(limit!==actualLimit)throw Error('Ability limit changed.');
  if(actualLimit && Number(s.used)>=actualLimit)throw Error('Ability usage limit reached.');
@@ -150,7 +158,7 @@ async function transact({actorUuid,userId,type,itemId,ammoId,amount,shots,unitCo
  if(isSurge(item)){
   if(s.resource!=='none'||Number(s.cost)!==0||actualLimit!==1||s.period!=='encounter'||shots!==1||crystalId)throw Error('Surge configuration is invalid; GM must review the owned power.');
   // Roll on the authoritative GM, not from a client-supplied recovery amount.
-  const rolled=(await new Roll('1d6').evaluate()).total;
+  const rolled=(await new foundry.dice.Roll('1d6').evaluate()).total;
   const plan=surgeRecovery(a.system,rolled);
   await a.updateEmbeddedDocuments('Item',[{_id:item.id,'system.used':Number(s.used)+1}]);
   try{await a.update({[plan.key]:plan.remaining,'flags.eco-age.surgePending':true});}
@@ -185,7 +193,7 @@ async function transact({actorUuid,userId,type,itemId,ammoId,amount,shots,unitCo
   return before;
  });
  if(changes.length)await a.updateEmbeddedDocuments('Item',changes);
- try { if(key && amount && !crystal)await a.update({['system.'+key]:available-amount}); }
+ try { const actorChanges={...(key&&amount&&!crystal?{['system.'+key]:available-amount}:{}),...(reaction?{'flags.eco-age.reactionState':reaction}:{})};if(Object.keys(actorChanges).length)await a.update(actorChanges); }
  catch(error){
   // Compensation is best-effort, not an atomic transaction across Foundry docs.
   if(previous.length){
@@ -198,7 +206,7 @@ async function transact({actorUuid,userId,type,itemId,ammoId,amount,shots,unitCo
   try{await applyWard(target,game.combat?.scene?.id===game.users.get(userId)?.viewedScene?game.combat:null);}
   catch(error){throw Error('Ward resource spent but effect update failed; GM must reconcile before retrying: '+error.message);}
  }
- return {wardTarget:target?.name??null,wardTimed:!!(target&&game.combat?.started&&game.combat?.scene?.id===game.users.get(userId)?.viewedScene),crystalUsed:crystal?.name??null,remaining:key?(crystal?available:available-amount):(s.resource==='stock'?(superNova?0:available-amount):null)};
+ return {...(reaction?{reaction:true}:{}),wardTarget:target?.name??null,wardTimed:!!(target&&game.combat?.started&&game.combat?.scene?.id===game.users.get(userId)?.viewedScene),crystalUsed:crystal?.name??null,remaining:key?(crystal?available:available-amount):(s.resource==='stock'?(superNova?0:available-amount):null)};
 }
 // All map restoration and inventory/power consumption share this same active-GM queue.
 export async function withResourceLock(actorUuid,operation){
@@ -222,11 +230,21 @@ Hooks.on('socketlib.ready', () => {
       throw new Error('Authenticated sender unavailable.');
     if (!details || typeof details !== 'object' || Array.isArray(details))
       throw new Error('Malformed resource request.');
-    const {actorUuid, type, itemId, ammoId, amount, shots, unitCost, limit, modeId, stamp, superNova, period, crystalId, sceneId, pools, wardTokenUuid} = details;
+    const {actorUuid, type, itemId, ammoId, amount, shots, unitCost, limit, modeId, stamp, superNova, period, crystalId, sceneId, pools, wardTokenUuid, reactionMode} = details;
     if (typeof actorUuid !== 'string' || actorUuid.length > 350)
       throw new Error('Invalid actor identifier.');
+    if(type==='incomingWard'){
+      if(!game.settings.get('eco-age','incomingWardWindow'))throw Error('The GM disabled incoming Ward windows.');
+      const actor=actorFor(actorUuid),user=game.users.get(userId);
+      if(!senderCanOwn(actor,userId))throw Error('Character ownership or actor unavailable.');
+      const item=actor.items.get(itemId);
+      // Serialize windows but do not hold the attacker or defender resource lock
+      // while the GM makes a decision. Ward uses its existing global write lock.
+      return withResourceLock('incoming-ward-window',()=>incomingWard({actor,item,user,sceneId,originId:details.originId,targetIds:details.targetIds,
+        spend:(a,i,t,check)=>withResourceLock('staff-ward-global',()=>withResourceLock(a.uuid,()=>{check();return transact({actorUuid:a.uuid,userId:game.user.id,type:'spend',itemId:i.id,amount:2,shots:1,unitCost:2,limit:serverLimit(a,i),modeId:i.system.platform||'',superNova:false,wardTokenUuid:t.uuid,reactionMode:'reaction'});}))}));
+    }
     // Serialize requests for the same actor to protect simultaneous resource spends.
-    const run=()=>withResourceLock(actorUuid,()=>transact({actorUuid,userId,type,itemId,ammoId,amount,shots,unitCost,limit,modeId,stamp,superNova,period,crystalId,sceneId,pools,wardTokenUuid}));
+    const run=()=>withResourceLock(actorUuid,()=>transact({actorUuid,userId,type,itemId,ammoId,amount,shots,unitCost,limit,modeId,stamp,superNova,period,crystalId,sceneId,pools,wardTokenUuid,reactionMode}));
     return isWard(actorFor(actorUuid)?.items.get(itemId))?withResourceLock("staff-ward-global",run):run();
   });
 });
@@ -234,10 +252,20 @@ export async function requestResources(actor, details) {
   if (!actor?.uuid) throw new Error('Invalid character for Eco Age resource request.');
   if (!resourceSocket || !game.modules.get('socketlib')?.active)
     throw new Error('SocketLib is required for authenticated Eco Age resource updates. Enable SocketLib and reload Foundry.');
-  if (!game.users.activeGM) throw new Error('An active GM is required for synchronized resources.');
+  const activeGM = game.users.activeGM;
+  if (!activeGM) throw new Error('An active GM is required for synchronized resources.');
   // Do not allow callers to override actor identity with crafted details.
   const {userId: _ignoredUserId, actorUuid: _ignoredActorUuid, ...safe} = details || {};
-  try { return await resourceSocket.executeAsGM('ecoAgeResourceTransaction', {...safe, actorUuid:actor.uuid}); }
+  const payload = {...safe, actorUuid:actor.uuid};
+  try {
+    // SocketLib 1.1.4 executeAsGM runs locally for ANY GM caller, even
+    // when that caller is not Foundry's elected active GM. Route secondary
+    // GMs explicitly to the same authority used by players and the primary GM.
+    // Retain the receiver's active-GM and authenticated-sender checks.
+    if (game.user.isGM && game.user.id !== activeGM.id)
+      return await resourceSocket.executeAsUser('ecoAgeResourceTransaction', activeGM.id, payload);
+    return await resourceSocket.executeAsGM('ecoAgeResourceTransaction', payload);
+  }
   catch (error) {
     throw new Error(`Resource transaction failed or status unknown: ${error.message}. Verify resources before retrying.`);
   }
@@ -247,8 +275,15 @@ Hooks.on('updateCombat',(combat,change)=>{
  if(change.round!==1||!combat.started||!game.user?.isGM||game.users.activeGM?.id!==game.user.id)return;
  const actors=new Map();for(const c of combat.combatants??[]){const a=c.token?.actor??c.actor;if(a)actors.set(a.uuid,a);}
  for(const a of actors.values())void withResourceLock(a.uuid,async()=>{
-  const items=Array.from(a.items).filter(isSurge);if(!items.length||a.getFlag('eco-age','surgeEncounter')===combat.id)return;
-  await a.updateEmbeddedDocuments('Item',items.map(i=>({_id:i.id,'system.used':0})));
-  await a.update({'flags.eco-age.surgeEncounter':combat.id});
+  const items=Array.from(a.items).filter(isSurge);
+  if(items.length&&a.getFlag('eco-age','surgeEncounter')!==combat.id){
+   await a.updateEmbeddedDocuments('Item',items.map(i=>({_id:i.id,'system.used':0})));
+   await a.update({'flags.eco-age.surgeEncounter':combat.id});
+  }
+  const monk=Array.from(a.items).filter(i=>reactionKind(i)==='monk'&&i.system.period==='encounter');
+  if(monk.length&&a.getFlag('eco-age','monkReactionEncounter')!==combat.id){
+   await a.updateEmbeddedDocuments('Item',monk.map(i=>({_id:i.id,'system.used':0})));
+   await a.update({'flags.eco-age.monkReactionEncounter':combat.id});
+  }
  }).catch(console.error);
 });

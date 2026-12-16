@@ -30,7 +30,7 @@ export function saveChoices(actor,key){
  '<label>Dice<select name="mode"><option value="normal">Normal</option><option value="adv">Advantage</option><option value="dis">Disadvantage</option></select></label>'+
  '<div data-preview aria-live="polite"></div></form>';
  return new Promise(resolve=>{
-  const dialog=new Dialog({title:actor.name+" · "+SAVES[key][0]+" save",content:form,buttons:{
+  const dialog=new foundry.appv1.api.Dialog({title:actor.name+" · "+SAVES[key][0]+" save",content:form,buttons:{
    go:{label:"Roll save",callback:html=>resolve(read(html))},cancel:{label:"Cancel",callback:()=>resolve(null)}
   },default:"go",render:html=>{
    const update=()=>{
@@ -56,13 +56,13 @@ export async function rollSave(actor,key,options=false){
  const base=savePreview(actor,key);
  const p=options||!base?await saveChoices(actor,key):base;
  if(!p)return;
- const roll=await new Roll(modes[p.mode]).evaluate();
+ const roll=await new foundry.dice.Roll(modes[p.mode]).evaluate();
  const result=resultFor(p,roll.total);
  const flavor='<div class="ea-save-card"><strong>'+escapeText(p.label)+' save · '+result.outcome+'</strong>'+
  '<p>Needed <b>'+p.needed+'+</b> on the die. Rolled <b>'+result.face+'</b>.</p>'+
  '<details><summary>How this save was resolved</summary><p>'+p.source+' '+p.target+'. '+STATS[p.stat]+' '+p.score+
  '. Saved modifier '+signed(p.saved)+'. This roll '+signed(p.situation)+'. Adjusted total '+result.total+'.</p></details></div>';
- return roll.toMessage({speaker:ChatMessage.getSpeaker({actor,token:actor.token??undefined}),flavor,
-  flags:{"eco-age":{save:{...p,...result}}}},{rollMode:game.settings.get("core","rollMode")});
+ return roll.toMessage({speaker:foundry.documents.ChatMessage.getSpeaker({actor,token:actor.token??undefined}),flavor,
+  flags:{"eco-age":{save:{...p,...result}}}},{messageMode:game.settings.get("core","messageMode")});
 }
 

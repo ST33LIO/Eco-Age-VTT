@@ -61,7 +61,7 @@ export function wireRecords(sheet,html){
   const el=ev.currentTarget,key=el.dataset.addRow??el.dataset.dropRow;if(!tables[key])return;
   const rows=foundry.utils.deepClone(actor.system.record[key]??[]);
   if(el.hasAttribute("data-add-row"))rows.push({});
-  else {if(!await Dialog.confirm({title:"Remove tracker row",content:"<p>Remove this row from the character sheet?</p>",defaultYes:false}))return;rows.splice(Number(el.dataset.index),1);}
+  else {if(!await foundry.appv1.api.Dialog.confirm({title:"Remove tracker row",content:"<p>Remove this row from the character sheet?</p>",defaultYes:false}))return;rows.splice(Number(el.dataset.index),1);}
   await actor.update({["system.record."+key]:rows});
  });
 }

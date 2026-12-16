@@ -12,7 +12,7 @@ function resolveActor(actorUuid) {
  // Favor the *selected instance* for unlinked tokens, but don't run a macro
  // owned by some other actor merely because a different token was selected.
  if(controlled.length === 1 && controlled[0].actor?.uuid === actorUuid) return controlled[0].actor;
- return fromUuid(actorUuid);
+ return foundry.utils.fromUuid(actorUuid);
 }
 
 export async function fire(actorUuid, itemId, action="use") {
@@ -44,7 +44,7 @@ async function findOrCreate(actor, item, action) {
    m.getFlag("eco-age", "itemId") === item.id && (m.getFlag("eco-age", "action") ?? "use") === action)));
  const payload = {name:macroName(item, action), type:"script", img:imageFor(item), command,
   flags:{"eco-age":macroFlags(actor, item, action)}};
- if(!matching) return Macro.create(payload);
+ if(!matching) return foundry.documents.Macro.create(payload);
  const changes = {};
  for(const key of ["name", "img", "command"]) if(matching[key] !== payload[key]) changes[key] = payload[key];
  if(matching.getFlag("eco-age", "actorUuid") !== actor.uuid || matching.getFlag("eco-age", "itemId") !== item.id ||
@@ -83,7 +83,7 @@ Hooks.on("hotbarDrop", (bar, data, slot) => {
  // actor UUID that belongs to an accessible Eco Age actor/item we can resolve
  // synchronously. Unsupported and invalid drops retain normal Foundry handling.
  let item;
- try { item = fromUuidSync(data.uuid); } catch { return; }
+ try { item = foundry.utils.fromUuidSync(data.uuid); } catch { return; }
  if(!validItem(item) || item.parent?.documentName !== "Actor" || !item.parent?.isOwner ||
     !["weapon", "power", "feature"].includes(item.type)) return;
  void assign(item.parent, item, slot).catch(error => {

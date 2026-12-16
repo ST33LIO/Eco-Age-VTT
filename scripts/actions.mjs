@@ -1,3 +1,4 @@
+import {reactionKind} from "./reactions.mjs";
 import {isSurge,surgePending} from "./staff-surge.mjs";
 import {isWard} from "./staff-ward.mjs";
 import {colored,ecoKey,ecoLabel,itemEcoColor,poolRows} from "./eco-pools.mjs";
@@ -14,14 +15,14 @@ const field=(name,caption,input)=>'<label class="ea-question">'+caption+' '+inpu
 const number=(name,title,value,min="",max="")=>field(name,title,'<input name="FIELD" type="number" step="1" min="'+min+'" max="'+max+'" value="'+value+'">');
 const select=(name,title,opts,value)=>field(name,title,'<select name="FIELD">'+options(opts,value)+'</select>');
 export function ask(title,body,label="Roll"){
- return new Promise(resolve=>new Dialog({title,content:'<form class="ea-prompt">'+body+'</form>',buttons:{
+ return new Promise(resolve=>new foundry.appv1.api.Dialog({title,content:'<form class="ea-prompt">'+body+'</form>',buttons:{
  ok:{icon:'<i class="fas fa-check"></i>',label,callback:html=>{const form=html.find("form")[0];if(!form.reportValidity())return resolve(null);resolve(Object.fromEntries(new FormData(form)));}},
  cancel:{label:"Cancel",callback:()=>resolve(null)}},default:"ok",close:()=>resolve(null)}).render(true));
 }
-function speaker(a){return ChatMessage.getSpeaker({actor:a,token:a.token??undefined});}
+function speaker(a){return foundry.documents.ChatMessage.getSpeaker({actor:a,token:a.token??undefined});}
 async function message(a,title,body){
  const data={speaker:speaker(a),content:'<section class="ea-chat"><h3>'+esc(title)+'</h3><p>'+esc(body)+'</p></section>'};
- ChatMessage.applyRollMode(data,game.settings.get("core","rollMode"));return ChatMessage.create(data);
+ foundry.documents.ChatMessage.applyMode(data,game.settings.get("core","messageMode"));return foundry.documents.ChatMessage.create(data);
 }
 async function sendRoll(a,roll,flavor,attackFX=null,combat=null){
  const data={speaker:speaker(a),flavor};
@@ -30,7 +31,7 @@ async function sendRoll(a,roll,flavor,attackFX=null,combat=null){
   data.flags??={};data.flags["eco-age"]={combat};
   if(!game.users.some(u=>u.active&&u.isGM))ui.notifications.warn("Eco Age: no GM online. Damage was rolled, but automatic target updates require an active GM.");
  }
- return roll.toMessage(data,{rollMode:game.settings.get("core","rollMode")});
+ return roll.toMessage(data,{messageMode:game.settings.get("core","messageMode")});
 }
 // Only use a token in the active scene. An actor represented by several tokens
 // must have exactly one selected token, so we never animate from the wrong copy.
@@ -44,7 +45,7 @@ function fxOrigin(a){
 function die(mode){return mode==="adv"?"2d20kh1":mode==="dis"?"2d20kl1":"1d20";}
 const rollMode=()=>select("mode","Dice",{normal:"Normal",adv:"Advantage",dis:"Disadvantage"},"normal");
 function trained(a,name){return Boolean(name&&(a.system.derived.free.includes(name)||a.items.some(i=>i.type==="proficiency"&&i.name===name)));}
-async function d20(a,title,stat,bonus,mode,targets,skill,fixed=null,attackFX=null){
+async function d20(a,title,stat,bonus,mode,targets,skill,fixed=null,attackFX=null,reactionNotes=[]){
  const training=skill===true?3:n(skill);
  let surge=0;
  // The active GM atomically claims the one-use modifier across clients.
@@ -53,7 +54,7 @@ async function d20(a,title,stat,bonus,mode,targets,skill,fixed=null,attackFX=nul
   catch(error){ui.notifications.error('Surge check cancelled: '+error.message);throw error;}
  }
  bonus=n(bonus)+surge;
- const r=fixed===null?await new Roll(die(mode)+" + @score + @training + @modifier",{score:a.system.derived.scores[stat]??0,training,modifier:n(bonus)}).evaluate():await new Roll(die(mode)+" + @listed + @modifier",{listed:fixed,modifier:n(bonus)}).evaluate();
+ const r=fixed===null?await new foundry.dice.Roll(die(mode)+" + @score + @training + @modifier",{score:a.system.derived.scores[stat]??0,training,modifier:n(bonus)}).evaluate():await new foundry.dice.Roll(die(mode)+" + @listed + @modifier",{listed:fixed,modifier:n(bonus)}).evaluate();
  const face=r.dice[0].results.find(v=>v.active!==false)?.result;
  const results=(targets.length?targets:[["",0]]).map(([name,dn])=>(name?esc(name)+" · ":"")+(dn?"Target "+n(dn)+" · ":"")+interpret(face,r.total,dn));
  const fx=attackFX&&{
@@ -61,7 +62,7 @@ async function d20(a,title,stat,bonus,mode,targets,skill,fixed=null,attackFX=nul
   hits:attackFX.targetDefenses?.filter(t=>face!==1&&(face===20||!t.defense||r.total>=t.defense)).map(t=>t.id)??[],
  };
  if(fx)delete fx.targetDefenses;
- await sendRoll(a,r,'<strong>'+esc(title)+'</strong> · '+(fixed===null?esc(STATS[stat]):"Recorded attack "+String(fixed))+(training&&fixed===null?' · trained '+(training>=0?'+':'')+training:'')+(surge?' · Surge +2':'')+'<br>'+results.join("<br>"),fx);
+ await sendRoll(a,r,'<strong>'+esc(title)+'</strong> · '+(fixed===null?esc(STATS[stat]):"Recorded attack "+String(fixed))+(training&&fixed===null?' · trained '+(training>=0?'+':'')+training:'')+(surge?' · Surge +2':'')+(reactionNotes.length?' · '+esc(reactionNotes.join('; ')):'')+'<br>'+results.join("<br>"),fx);
  return {face,total:r.total,hits:attackFX?.targetDefenses?.filter(t=>face!==1&&(face===20||!t.defense||r.total>=t.defense)).map(t=>t.id)??[]};
 }
 export async function test(a,key,kind,item){
@@ -73,9 +74,9 @@ export async function test(a,key,kind,item){
  return d20(a,label,answer.stat??key,answer.bonus,answer.mode,[["",n(answer.target)]],item?(item.system?.trainingBonus??3):answer.trained==="on");
 }
 export async function generate(a){
- if(!await Dialog.confirm({title:"Generate eight base traits",content:"<p>Replace all six core and two additional base scores? Existing racial adjustments remain. This is character creation, not level advancement.</p>",defaultYes:false}))return;
+ if(!await foundry.appv1.api.Dialog.confirm({title:"Generate eight base traits",content:"<p>Replace all six core and two additional base scores? Existing racial adjustments remain. This is character creation, not level advancement.</p>",defaultYes:false}))return;
  const stats=Object.keys(STATS);
- const dice=await Promise.all(Array.from({length:stats.length},()=>new Roll("4d6kh3").evaluate()));
+ const dice=await Promise.all(Array.from({length:stats.length},()=>new foundry.dice.Roll("4d6kh3").evaluate()));
  let selected=stats.map((_,i)=>String(i));
  const vals=Object.fromEntries(dice.map((r,i)=>[String(i),"Roll "+(i+1)+" · "+r.total+" ("+r.dice[0].results.map(d=>d.result).join(", ")+")"]));
  while(true){
@@ -185,7 +186,7 @@ async function useItemInternal(a,item){
   }
   return;
  }
- if(switchedThisTurn(a,stamp))return ui.notifications.warn("Mode switching used your full Action this turn. Fire on your next turn.");
+ if(!reactionKind(item)&&switchedThisTurn(a,stamp))return ui.notifications.warn("Mode switching used your full Action this turn. Fire on your next turn.");
  const multi=s.shots>1,attacks=s.check;
  const ownTraining=trained(a,s.proficiency);
  const fixed=s.attackTotal??null;
@@ -198,7 +199,7 @@ async function useItemInternal(a,item){
  const brace=s.mechanic==="vulcanCannon"?field("braced","Braced or flying straight",'<input type="checkbox" name="FIELD">'):"";
  const compatibleCrystals=Array.from(a.items).filter(i=>crystalCompatible(item,i,Math.max(1,Number(s.cost)),1));
  const fuelOptions=compatibleCrystals.length?select('crystalId','Fuel source',{'':'Personal Eco pool',...Object.fromEntries(compatibleCrystals.map(i=>[i.id,i.name+' ×'+i.system.quantity]))},''):'';
- const wardOptions=isWard(item)?select("wardTarget","Ward recipient",{"":"Self",...Object.fromEntries(ts.map(t=>[t.document.uuid,t.name]))},""):"";
+ const wardOptions=isWard(item)?select("wardTarget","Ward recipient",{"":"Self",...Object.fromEntries(ts.map(t=>[t.document.uuid,t.name]))},"")+(game.combat?.started?select("reactionMode","Activation timing",{action:"Action",reaction:"Reaction to incoming attack (GM adjudicates trigger)"},"action"):""):"";
  const form=await ask(item.name,'<p>'+short+costLabel+'</p>'+(isSurge(item)?'<p>Once per encounter. Restore 1d6 Light Eco (up to maximum); +2 on the next check.</p>':s.description?'<p>'+esc(s.description)+'</p>':'')+wardOptions+light+brace+ricochet+fuelOptions+(multi?number("shots","Shots this Action",1,1,s.shots):"")+(s.variableCost?number("cost","Charge expenditure",s.cost,s.cost,s.variableCost):"")+extra+chooseTarget+(ts.length>1&&multi?select("spread","Target allocation",{cycle:"Alternate through targeted tokens",first:"All shots at first target"},"cycle"):""),"Use");
  if(!form)return;
  // Dialogs can remain open while other clients or the GM change inventory.
@@ -207,7 +208,7 @@ async function useItemInternal(a,item){
  if(!currentItem || currentItem.type!==item.type) return ui.notifications.warn("This item no longer exists on the character.");
  s=currentItem.system;
  if(s.platform && a.system.modes[s.platform]!==item.id) return ui.notifications.warn("The equipped weapon mode changed while the action dialog was open. Try again.");
- if(switchedThisTurn(a,turnStamp(a)))return ui.notifications.warn("Mode switching used your Action this turn.");
+ if((!reactionKind(currentItem)||(isWard(currentItem)&&form.reactionMode!=="reaction"))&&switchedThisTurn(a,turnStamp(a)))return ui.notifications.warn("Mode switching used your Action this turn.");
  const latestLimit=s.mechanic==="superNova"?Math.max(1,s.limit):s.mechanic==="guardian"&&a.system.level>=6?Math.max(2,s.limit):s.limit;
  if(latestLimit && s.used>=latestLimit)return ui.notifications.warn("This ability has reached its usage limit.");
  // Verify a complete multi-shot action can be paid for BEFORE any shot rolls.
@@ -227,7 +228,7 @@ async function useItemInternal(a,item){
  if(s.mechanic==="trainedStrikes"&&a.system.level>=9)formula="1d10";
  if(s.mechanic==="restoringPalm"&&a.system.level>=3)formula="2d6 + "+Math.max(0,a.system.derived.scores.ins);
  if(form.light==="heal")formula="2d6";
- if(formula&&!Roll.validate(formula))return ui.notifications.error("Edit the item's damage or effect formula before rolling.");
+ if(formula&&!foundry.dice.Roll.validate(formula))return ui.notifications.error("Edit the item's damage or effect formula before rolling.");
  const resource=s.resource,actorKey=resource==='eco'?ecoKey(a.system,currentItem):{fuel:'fuel',boost:'boost'}[resource];
  if(resource==='eco'&&!actorKey)return ui.notifications.warn('GM: assign this ability an unambiguous Eco color.');
  const crystalId=form.crystalId||'',crystal=crystalId?a.items.get(crystalId):null;
@@ -247,10 +248,11 @@ async function useItemInternal(a,item){
  let transaction;
  try {
   transaction=await requestResources(a,{type:"spend",itemId:item.id,amount:cost,shots,unitCost:chosenCost,
-   limit:latestLimit||0,modeId:s.platform||"",stamp:turnStamp(a)||"",superNova:s.mechanic==="superNova",crystalId,wardTokenUuid:form.wardTarget||""});
+   limit:latestLimit||0,modeId:s.platform||"",stamp:turnStamp(a)||"",superNova:s.mechanic==="superNova",crystalId,wardTokenUuid:form.wardTarget||"",reactionMode:form.reactionMode||""});
  } catch(error) {return ui.notifications.warn("Attack cancelled: "+error.message);}
  if(transaction.surge)return message(a,item.name,`Rolled 1d6: ${transaction.rolled}. Restored ${transaction.restored} ${colored(a.system)?"Light ":""}Eco; +2 on the next ability, skill or attack check. Once per encounter.`);
- if(isWard(currentItem))return message(a,item.name,`${transaction.wardTarget??a.name}: +4 Defense. ${transaction.wardTimed?"Expires after one combat round.":"Outside combat: expires after one Foundry world-time round, at the start of the next tracked encounter for the recipient, or when the GM advances their turn."}`);
+ if(isWard(currentItem))return message(a,item.name,`${transaction.reaction?"Reaction · ":"Action · "}${transaction.wardTarget??a.name}: +4 Defense. ${transaction.wardTimed?"Expires after one combat round.":"Outside combat: expires after one Foundry world-time round, at the start of the next tracked encounter for the recipient, or when the GM advances their turn."}`);
+ if(reactionKind(currentItem)&&!isWard(currentItem))return message(a,item.name,(transaction.reaction?"Reaction recorded. ":"GM-managed reaction. ")+(s.description||s.timing)+" Resolve the trigger, target and effect manually with the GM.");
  if(item.name==="Apex Adaptation"&&s.requireClass==="Brood Warden"&&a.system.tokenForms.active==="human")
   await a.update(endingGuise());
  // Once spent, update the HUD weapon only after confirmed expenditure.
@@ -269,15 +271,23 @@ async function useItemInternal(a,item){
    const trackedConditions=trackedCombatant?.getFlag("eco-age-haven-roster","encounterConditions")??[];
    const attackPenalty=attackConditionModifier(a.system.conditions,trackedConditions,game.combat?.round??null);
    const origin=fxOrigin(a);
+   let reactionNotes=[],defense=chosen.map(t=>({id:t.id,defense:t.actor.system.derived.defense}));
+   // GM window is before the d20 (and therefore before damage). Use the GM's
+   // returned Defense values, not a potentially stale player-side actor cache.
+   if(origin&&chosen.length&&game.combat?.started&&(game.combat.scene?.id??game.combat.sceneId)===canvas.scene.id&&game.settings.get('eco-age','incomingWardWindow')){
+    try{
+     const result=await requestResources(a,{type:'incomingWard',itemId:item.id,sceneId:canvas.scene.id,originId:origin.id,targetIds:chosen.map(t=>t.id)});
+     defense=result.defenses;reactionNotes=result.notes;
+    }catch(error){return ui.notifications.error('Attack stopped before roll; resources already committed. GM reconcile before retrying: '+error.message);}
+   }
    const fx=origin?{
     scene:canvas.scene.id,origin:origin.id,targets:chosen.map(t=>t.id),
-    targetDefenses:chosen.map(t=>({id:t.id,defense:t.actor.system.derived.defense})),
+    targetDefenses:defense,
     actorType:a.type,itemId:item.id,itemName:item.name,itemType:item.type,
     shape:s.shape,color:s.color,group:s.group,mechanic:s.mechanic,
     platform:s.platform,range:s.range,damage:s.damage,shot:i+1,totalShots:shots
    }:null;
-   const defense=chosen.map(t=>({id:t.id,defense:t.actor.system.derived.defense}));
-   const hit=await d20(a,label,form.stat,n(form.bonus)+adjustment+attackPenalty,form.mode,chosen.length?chosen.map(t=>[t.name,t.actor.system.derived.defense]):[["",n(form.target)]],form.training==="on",fixed,fx??{targetDefenses:defense});
+   const hit=await d20(a,label,form.stat,n(form.bonus)+adjustment+attackPenalty,form.mode,chosen.length?chosen.map(t=>[t.name,defense.find(d=>d.id===t.id).defense]):[["",n(form.target)]],form.training==="on",fixed,fx??{targetDefenses:defense},reactionNotes);
    if(form.ricochet==="on"&&s.resource==="stock"&&hit.hits.length){
     const live=a.items.get(item.id);
     if(live&&stockFor(a,live)>0){
@@ -290,7 +300,7 @@ async function useItemInternal(a,item){
    if(formula){
     // Keep untargeted rolls manual, and do not roll damage on a targeted miss.
     if(chosen.length && !hit.hits.length)continue;
-    const damage=await new Roll(formula,a.getRollData()).evaluate();
+    const damage=await new foundry.dice.Roll(formula,a.getRollData()).evaluate();
     const payload=origin?combatPayload({item,origin,targets:hit.hits,healing:s.group==="healing"||form.light==="heal",shot:i+1}):null;
     if(payload)payload.rollIndex=0;
     await sendRoll(a,damage,'<strong>'+esc(label)+'</strong> · '+(s.group==="healing"||form.light==="heal"?"Healing":"Damage")+(payload?" (automatic on hit)":" (apply manually: no target or origin token)"),null,payload);
@@ -298,7 +308,7 @@ async function useItemInternal(a,item){
   }else if(formula){
    const origin=fxOrigin(a);
    const healing=s.group==="healing"||form.light==="heal";
-   const damage=await new Roll(formula,a.getRollData()).evaluate();
+   const damage=await new foundry.dice.Roll(formula,a.getRollData()).evaluate();
    const payload=origin?combatPayload({item,origin,targets:ts.length?ts:(healing?[origin]:[]),healing,shot:i+1,noAttack:true}):null;
    if(payload)payload.rollIndex=0;
    await sendRoll(a,damage,'<strong>'+esc(label)+'</strong> · '+(healing?"Healing":"Effect")+(payload?" (automatic on selected targets)":" (apply manually: no target or origin token)"),null,payload);
@@ -328,6 +338,6 @@ export async function recover(a,kind){
  try {
   await requestResources(a,{type:"recover",period:kind,itemId:"",amount:0,shots:0,unitCost:0,limit:0});
  } catch(error){return ui.notifications.warn("Recovery cancelled: "+error.message);}
- return message(a,names[kind],change?(colored(a.system)?poolRows(a.system).map(p=>p.label+" "+p.value+"/"+p.max).join(" · "):"Eco "+a.system.eco.value+" / "+a.system.eco.max):(kind==="encounter"&&!game.user.isGM&&a.items.some(isSurge)?"Limited uses refreshed. The GM or a new tracked encounter resets Surge.":"Limited uses refreshed."));
+ return message(a,names[kind],change?(colored(a.system)?poolRows(a.system).map(p=>p.label+" "+p.value+"/"+p.max).join(" · "):"Eco "+a.system.eco.value+" / "+a.system.eco.max):(!game.user.isGM&&["encounter","session"].includes(kind)&&a.items.some(i=>isSurge(i)||reactionKind(i)==="monk")?"Eligible limited uses refreshed. The GM manages protected Monk and Surge counters; a new tracked encounter resets encounter-limited powers.":"Limited uses refreshed."));
 }
 

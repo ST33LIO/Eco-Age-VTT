@@ -24,24 +24,24 @@ export async function changeForm(actor,target){
  if(target==="dragon")return actor.update(endingGuise());
  if(actor.system.health.value===0)return ui.notifications.warn("A Downed Metal Head cannot maintain Human Guise.");
  const power=actor.items.find(i=>i.type==='power'&&i.name==='Human Guise'),crystals=Array.from(actor.items).filter(i=>crystalCompatible(power,i,2));
- let crystalId='';if(crystals.length){const result=await new Promise(resolve=>new Dialog({title:'Human Guise · Eco source',content:'<p>Use 2 personal Eco or one compatible crystal.</p>',buttons:{pool:{label:'Personal Eco',callback:()=>resolve('')},...Object.fromEntries(crystals.map(i=>[i.id,{label:i.name+' ×'+i.system.quantity,callback:()=>resolve(i.id)}])),cancel:{label:'Cancel',callback:()=>resolve(null)}},close:()=>resolve(null)}).render(true));if(result===null)return false;crystalId=result;}
+ let crystalId='';if(crystals.length){const result=await new Promise(resolve=>new foundry.appv1.api.Dialog({title:'Human Guise · Eco source',content:'<p>Use 2 personal Eco or one compatible crystal.</p>',buttons:{pool:{label:'Personal Eco',callback:()=>resolve('')},...Object.fromEntries(crystals.map(i=>[i.id,{label:i.name+' ×'+i.system.quantity,callback:()=>resolve(i.id)}])),cancel:{label:'Cancel',callback:()=>resolve(null)}},close:()=>resolve(null)}).render(true));if(result===null)return false;crystalId=result;}
  try{await requestResources(actor,{type:"guise",amount:0,shots:0,unitCost:0,limit:0,crystalId});return true;}catch(e){ui.notifications.warn(e.message);return false;}
 }
 
 export async function configureForms(actor){
  if(!actor.isOwner||!isMetalHead(actor))return;
  const f=actor.system.tokenForms;
- const content=await renderTemplate("systems/eco-age/templates/token-forms.hbs",{
+ const content=await foundry.applications.handlebars.renderTemplate("systems/eco-age/templates/token-forms.hbs",{
   human:f.human||FORM_ART.human,dragon:f.dragon||FORM_ART.dragon,selected:f.active,forms:{human:"Human Guise",dragon:trueLabel(actor)},trueLabel:trueLabel(actor)
  });
  const choice=await new Promise(resolve=>{
-  new Dialog({title:actor.name+" · Token forms",content,buttons:{
+  new foundry.appv1.api.Dialog({title:actor.name+" · Token forms",content,buttons:{
    apply:{label:"Apply",callback:html=>resolve(Object.fromEntries(new FormData(html.find("form")[0])))},
    cancel:{label:"Cancel",callback:()=>resolve(null)}
   },default:"apply",render:html=>{
    html.find("[data-browse]").on("click",event=>{
     const input=html.find('[name="'+event.currentTarget.dataset.browse+'"]')[0];
-    new FilePicker({type:"image",current:input.value,callback:path=>{input.value=path;}}).render(true);
+    new foundry.applications.apps.FilePicker({type:"image",current:input.value,callback:path=>{input.value=path;}}).render({force:true});
    });
   },close:()=>resolve(null)},{width:510}).render(true);
  });

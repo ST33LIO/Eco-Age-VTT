@@ -3,7 +3,7 @@ export const isWard = item => item?.type==='power' && item.name==='Precursor Sta
 export const wardEffects = actor => Array.from(actor.effects??[]).filter(e=>e.getFlag('eco-age','staffWard')===true);
 export function wardTarget(actor,user,tokenUuid){
  if(!tokenUuid)return actor;
- const token=fromUuidSync(tokenUuid);
+ const token=foundry.utils.fromUuidSync(tokenUuid);
  if(token?.documentName!=='Token'||!token.actor||token.parent?.id!==user.viewedScene||token.actor.type==='vehicle')throw Error('Ward target must be a character in your current scene.');
  return token.actor;
 }
@@ -11,9 +11,10 @@ export function wardData(combat){
  const active=Boolean(combat?.started);
  const now=Number(globalThis.game?.time?.worldTime??0);
  const seconds=Number(globalThis.CONFIG?.time?.roundTime)||6;
- return {name:'Precursor Staff: Ward',img:'icons/svg/shield.svg',disabled:false,transfer:false,
- changes:[{key:'system.defenseBonus',mode:2,value:'4',priority:20}],
- duration:active?{rounds:1,combat:combat.id,startRound:combat.round,startTurn:combat.turn}:{seconds,startTime:now},
+ return {type:'base',name:'Precursor Staff: Ward',img:'icons/svg/shield.svg',disabled:false,transfer:false,
+ changes:[{key:'system.defenseBonus',type:'add',phase:'initial',value:'4',priority:20}],
+ start:{time:now,combat:active?combat.id:null,round:active?combat.round:null,turn:active?combat.turn:null,combatant:active?combat.combatant?.id??null:null,initiative:active?combat.combatant?.initiative??null:null},
+ duration:{units:active?'rounds':'seconds',value:active?1:seconds,expiry:null,expired:false},
  flags:{'eco-age':{staffWard:true,wardCombat:active?combat.id:null,wardRound:active?combat.round:null,wardTurn:active?combat.turn:null,wardWorldExpiry:active?null:now+seconds}}};
 }
 export async function applyWard(actor,combat){

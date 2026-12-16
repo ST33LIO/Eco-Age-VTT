@@ -1,3 +1,7 @@
+import {reactionView} from "./reactions.mjs";
+import {requestResources} from "./resource-authority.mjs";
+import {registerSurgeMigration} from "./surge-migration.mjs";
+registerSurgeMigration();
 import {surgePending} from "./staff-surge.mjs";
 import {registerWardHooks} from "./staff-ward.mjs";
 registerWardHooks();
@@ -18,7 +22,7 @@ Hooks.once("ready",()=>installPartyArt().catch(error=>{
  ui.notifications.error("Reopen the world as GM to finish assigning the party token artwork.");
 }));
 import {CORE,SECONDARY,STATS,SAVES,RACES,CLASSES,derive,slotCost,n,canonicalRace} from "./rules.mjs";
-import {PersonData,ItemData,EcoActor} from "./models.mjs";
+import {PersonData,ItemData,EcoActor,ensureEcoDerived} from "./models.mjs";
 import {characterReadiness} from "./readiness.mjs";
 import {ask,test,generate,useItem,recover,esc,changeHealth,reloadItem} from "./actions.mjs";
 const ROOT="systems/eco-age/";
@@ -26,10 +30,12 @@ const map=list=>Object.fromEntries(list.map(k=>[k,k]));
 const busy=new Set();
 function fields(root,rows,obj){return rows.map(([key,label])=>({path:root+"."+key,label,value:obj[key]}));}
 const itypes={weapon:"Weapon",power:"Power",gear:"Gear",feature:"Feature",proficiency:"Proficiency"};
-class EcoActorSheet extends ActorSheet {
+class EcoActorSheet extends foundry.appv1.sheets.ActorSheet {
  static get defaultOptions(){return foundry.utils.mergeObject(super.defaultOptions,{classes:["eco-age","sheet","actor"],template:ROOT+"templates/actor.hbs",width:760,height:720,tabs:[{navSelector:".ea-tabs",contentSelector:".ea-body",initial:"play"}],scrollY:[".ea-body"]});}
  async getData(options){
-  const ctx=await super.getData(options),a=this.actor,s=a.system,d=s.derived;
+  const a=this.actor;
+  ensureEcoDerived(a);
+  const ctx=await super.getData(options),s=a.system,d=ensureEcoDerived(a);
   const stats=obj=>Object.entries(obj).map(([key,label])=>({key,label,base:s.base[key],value:d.scores[key]}));
   const saves=Object.entries(SAVES).map(([key,[label,stat]])=>({key,label,stat:stat.toUpperCase(),needed:savePreview(a,key)?.needed,usage:SAVE_USES[key],target:d.saves[key]||"Set DN",modifier:s.saveMods[key],offset:s.saveAdjust[key]}));
   const items=Array.from(a.items).sort((x,y)=>x.name.localeCompare(y.name));
@@ -80,7 +86,7 @@ class EcoActorSheet extends ActorSheet {
   });
   const adjustments=fields("system",[["hpBonus","Extra Health"],["hpOverride","Fixed maximum Health (0 = formula)"],["ecoBonus","Legacy Eco formula adjustment (before pool setup)"],["ecoOverride","Legacy fixed maximum Eco (−1 = formula)"],["defenseBonus","Defense modifier"],["initBonus","Initiative modifier"],["baseSpeed","Base speed (ft)"]],s);
   adjustments.find(f=>f.path==='system.defenseBonus').value=a._source?.system?.defenseBonus??s.defenseBonus;
-  return {...ctx,effects,surgePending:surgePending(a),ecoCapacity:a.type==="character"?capacityPlan(a):null,ecoSplit:colored(s),ecoRows:poolRows(s),ecoGM:game.user.isGM,readiness,tokenForm:formView(a),...recordView(s.record),system:s,d,vehicle:a.type==="vehicle",npc:a.type==="npc",human:s.race==="Human",veyrali:s.race==="Veyrali",android:s.race==="Android",
+  return {...ctx,effects,reaction:reactionView(a),surgePending:surgePending(a),ecoCapacity:a.type==="character"?capacityPlan(a):null,ecoSplit:colored(s),ecoRows:poolRows(s),ecoGM:game.user.isGM,readiness,tokenForm:formView(a),...recordView(s.record),system:s,d,vehicle:a.type==="vehicle",npc:a.type==="npc",human:s.race==="Human",veyrali:s.race==="Veyrali",android:s.race==="Android",
    raceOptions:map([...Object.keys(RACES),"Custom"]),classOptions:map(Object.keys(CLASSES)),coreOptions:CORE,secondaryOptions:SECONDARY,
    armorOptions:Object.fromEntries(items.filter(i=>i.type==="gear"&&(i.system.armor||i.system.speedAdjust)).map(i=>[i.id,i.name])),
    augments:map(["Reinforced Frame","Powered Legs","Sensor Array","Interface Hand"]),affinities:map(["Green","Yellow","Red","Blue"]),
@@ -131,7 +137,11 @@ class EcoActorSheet extends ActorSheet {
      if(!game.user.isGM)return ui.notifications.warn('Only the GM manages active effects.');
      const effect=a.effects.get(id);if(!effect)return;
      if(action==='effect-toggle')await effect.update({disabled:!effect.disabled});
-     else if(await Dialog.confirm({title:'Remove effect',content:'<p>Remove '+esc(effect.name)+'?</p>',defaultYes:false}))await effect.delete();
+     else if(await foundry.appv1.api.Dialog.confirm({title:'Remove effect',content:'<p>Remove '+esc(effect.name)+'?</p>',defaultYes:false}))await effect.delete();
+    }
+    else if(action==='reaction-restore'){
+     if(!game.user.isGM)return ui.notifications.warn('Only the GM may restore a tracked Reaction.');
+     if(await foundry.appv1.api.Dialog.confirm({title:'Restore reaction',content:'<p>Clear the tracked reaction for this combatant? Limited-use ability counters and Eco will not be restored.</p>',defaultYes:false}))await requestResources(a,{type:'reactionOverride',amount:0,shots:0,unitCost:0,limit:0});
     }
     else if(action==="save"||action==="save-options")await rollSave(a,el.dataset.key,action==="save-options");
     else if(action==="eco-progress")await allocateProgression(a);
@@ -152,12 +162,12 @@ class EcoActorSheet extends ActorSheet {
     else if(action==="period")await recover(a,el.dataset.key);
     else if(action==="initiative")await a.rollInitiative({createCombatants:true});
     else if(action==="new"){const result=await ask("Add item",'<label>Name <input name="title" required></label><label>Type <select name="type">'+Object.entries(itypes).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("")+'</select></label>',"Create");if(result?.title?.trim()){const [doc]=await a.createEmbeddedDocuments("Item",[{name:result.title.trim(),type:result.type}]);doc.sheet.render(true);}}
-    else if(action==="remove"&&item){if(await Dialog.confirm({title:"Remove item",content:"<p>Remove "+esc(item.name)+" from this actor?</p>",defaultYes:false}))await item.delete();}
+    else if(action==="remove"&&item){if(await foundry.appv1.api.Dialog.confirm({title:"Remove item",content:"<p>Remove "+esc(item.name)+" from this actor?</p>",defaultYes:false}))await item.delete();}
    }catch(e){console.error("Eco Age",e);ui.notifications.error(e.message);}finally{busy.delete(a.uuid);}
   });
  }
 }
-class EcoItemSheet extends ItemSheet {
+class EcoItemSheet extends foundry.appv1.sheets.ItemSheet {
  static get defaultOptions(){return foundry.utils.mergeObject(super.defaultOptions,{classes:["eco-age","sheet","item"],template:ROOT+"templates/item.hbs",width:570,height:620,scrollY:[".ea-item-fields"]});}
  async getData(options){
   const ctx=await super.getData(options),i=this.item,s=i.system;
@@ -171,7 +181,13 @@ Hooks.once("init",()=>{
  CONFIG.Actor.documentClass=EcoActor;
  for(const type of ["character","npc","vehicle"])CONFIG.Actor.dataModels[type]=PersonData;
  for(const type of Object.keys(itypes))CONFIG.Item.dataModels[type]=ItemData;
- Actors.unregisterSheet("core",ActorSheet);Actors.registerSheet("eco-age",EcoActorSheet,{makeDefault:true,label:"Eco Age"});
- Items.unregisterSheet("core",ItemSheet);Items.registerSheet("eco-age",EcoItemSheet,{makeDefault:true,label:"Eco Age"});
+ foundry.applications.apps.DocumentSheetConfig.registerSheet(foundry.documents.Actor,"eco-age",EcoActorSheet,{makeDefault:true,label:"Eco Age"});
+ foundry.applications.apps.DocumentSheetConfig.registerSheet(foundry.documents.Item,"eco-age",EcoItemSheet,{makeDefault:true,label:"Eco Age"});
  CONFIG.Combat.initiative={formula:"1d20 + @initiative",decimals:0};
 });
+
+function refreshReactionSheets(){for(const app of Object.values(ui.windows??{}))if(app instanceof EcoActorSheet&&app.rendered&&reactionView(app.actor))app.render(false);}
+Hooks.on("updateCombat",(_c,change)=>{if("round" in change||"turn" in change||"active" in change)refreshReactionSheets();});
+Hooks.on("deleteCombat",refreshReactionSheets);
+Hooks.on("createCombatant",refreshReactionSheets);
+Hooks.on("deleteCombatant",refreshReactionSheets);

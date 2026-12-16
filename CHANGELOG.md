@@ -1,3 +1,10 @@
+# Step 71C.1 — 2.3.6 (reaction tracking candidate)
+
+Scoped Monk reaction cap, explicit Ward Action/Reaction choice, GM override, sheet and HUD indicator. No universal cap or automatic damage interception. See ECO_AGE_STEP71C_REACTION_TRACKING.md.
+
+## Step 71B.5 — System 2.3.5
+- Repair the live-confirmed legacy owned Surge configuration incompatibility: active-GM idempotent migration of the five verified fields, preserving Item IDs, usage counters, Eco balances and pending bonuses. Newly owned/imported Surge powers normalized. No changes to reaction economy, art, packs or modules. Live confirmation of Ward world-time expiration and manually repaired Surge recorded; migration itself requires live verification.
+
 ## Step 71A — System 2.3.3
 - Repair Precursor Staff: Ward via a GM-applied, non-stacking +4 Defense Active Effect. Self or a selected token in the user's current scene; GM adjudicates ally status. One-round removal in active scene combat; outside combat removal is manual. Existing world actors and packs are not migrated or overwritten. Mocked resource, effect, authorization and concurrency tests pass; Foundry live verification pending. Surge roll formula, next-check modifier and reaction economy remain unresolved.
 

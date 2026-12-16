@@ -1,9 +1,9 @@
 {
-  "version": "2.3.4",
+  "version": "2.4.0",
   "compatibility": {
-    "minimum": "12.331",
-    "verified": "12.331",
-    "maximum": "12.999"
+    "minimum": "14.371",
+    "verified": "14.371",
+    "maximum": "14"
   },
   "authors": [
     {
