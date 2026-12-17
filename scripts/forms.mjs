@@ -1,5 +1,5 @@
 import {crystalCompatible} from "./eco-consumables.mjs";
-import {requestResources} from "./resource-authority.mjs";
+import {requestResources,HUMAN_GUISE} from "./resource-authority.mjs";
 export const FORM_ART={
  human:"icons/svg/cowled.svg",
  dragon:"icons/creatures/reptiles/dragon-horned-blue.webp"
@@ -23,8 +23,8 @@ export async function changeForm(actor,target){
  if(actor.system.tokenForms.active===target)return;
  if(target==="dragon")return actor.update(endingGuise());
  if(actor.system.health.value===0)return ui.notifications.warn("A Downed Metal Head cannot maintain Human Guise.");
- const power=actor.items.find(i=>i.type==='power'&&i.name==='Human Guise'),crystals=Array.from(actor.items).filter(i=>crystalCompatible(power,i,2));
- let crystalId='';if(crystals.length){const result=await new Promise(resolve=>new foundry.appv1.api.Dialog({title:'Human Guise · Eco source',content:'<p>Use 2 personal Eco or one compatible crystal.</p>',buttons:{pool:{label:'Personal Eco',callback:()=>resolve('')},...Object.fromEntries(crystals.map(i=>[i.id,{label:i.name+' ×'+i.system.quantity,callback:()=>resolve(i.id)}])),cancel:{label:'Cancel',callback:()=>resolve(null)}},close:()=>resolve(null)}).render(true));if(result===null)return false;crystalId=result;}
+ const power=HUMAN_GUISE,crystals=Array.from(actor.items).filter(i=>crystalCompatible(power,i,power.system.cost));
+ let crystalId='';if(crystals.length){const result=await new Promise(resolve=>new foundry.appv1.api.Dialog({title:'Human Guise · Eco source',content:'<p>Use '+power.system.cost+(actor.system.ecoPoolsEnabled?' Dark Eco':' personal Eco')+' or one compatible crystal.</p>',buttons:{pool:{label:'Personal Eco',callback:()=>resolve('')},...Object.fromEntries(crystals.map(i=>[i.id,{label:i.name+' ×'+i.system.quantity,callback:()=>resolve(i.id)}])),cancel:{label:'Cancel',callback:()=>resolve(null)}},close:()=>resolve(null)}).render(true));if(result===null)return false;crystalId=result;}
  try{await requestResources(actor,{type:"guise",amount:0,shots:0,unitCost:0,limit:0,crystalId});return true;}catch(e){ui.notifications.warn(e.message);return false;}
 }
 

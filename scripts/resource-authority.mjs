@@ -12,6 +12,14 @@ import {morphPool,stockFor,stockWrites} from "./shared-ammo.mjs";
 // Recovery and Beam Reflexor bonus spend now use the same per-actor queue.
 // Resource requests use SocketLib to obtain the authenticated sender ID from
 // Foundry's socket callback, rather than accepting an untrusted payload ID.
+// Human Guise is an innate Metal Head racial ability, not an owned Item.
+// Shared immutable metadata is used for the button/crystal picker and GM validation.
+// Dark Eco is the assigned color in the split-pool rules; legacy unsplit actors
+// still spend from their original general Eco pool.
+export const HUMAN_GUISE=Object.freeze({
+ name:'Human Guise',type:'power',
+ system:Object.freeze({color:'dark',resource:'eco',cost:2,requireRace:'Metal Head',shots:1})
+});
 const perActor = new Map();
 const valid = v => Number.isSafeInteger(v) && v >= 0;
 const senderCanOwn = (actor,userId) => {
@@ -63,16 +71,17 @@ async function transact({actorUuid,userId,type,itemId,ammoId,amount,shots,unitCo
  }
  if(type==='guise'){
   if(a.system.race!=='Metal Head'||a.system.health.value===0||a.system.tokenForms.active==='human')throw Error('Human Guise unavailable.');
-  const power=a.items.find(i=>i.type==='power'&&i.name==='Human Guise');
-  const key=ecoKey(a.system,power);if(!key)throw Error('GM: assign the Human Guise power an approved Eco color.');
+  // Resolve the innate ability on the authority; never accept a client color or cost.
+  const power=HUMAN_GUISE,cost=power.system.cost;
+  const key=colored(a.system)?'ecoPools.'+power.system.color+'.value':'eco.value';
   const current=Number(foundry.utils.getProperty(a.system,key)),crystal=crystalId?a.items.get(crystalId):null;
-  if(crystalId&&!crystalCompatible(power,crystal,2))throw Error('Human Guise crystal incompatible.');
-  if(!valid(current)||(!crystal&&current<2))throw Error('Human Guise requires 2 compatible Eco.');
+  if(crystalId&&!crystalCompatible(power,crystal,cost))throw Error('Human Guise crystal incompatible.');
+  if(!valid(current)||(!crystal&&current<cost))throw Error('Human Guise requires '+cost+(colored(a.system)?' Dark Eco.':' compatible Eco.'));
   const oldQuantity=crystal?Number(crystal.system.quantity):0;
   if(crystal)await a.updateEmbeddedDocuments('Item',[{_id:crystal.id,'system.quantity':oldQuantity-1}]);
-  try{await a.update({...(!crystal?{['system.'+key]:current-2}:{}),'system.tokenForms.active':'human','system.tokenForms.until':game.time.worldTime+3600*Math.max(1,a.system.derived.scores.ins)});}
+  try{await a.update({...(!crystal?{['system.'+key]:current-cost}:{}),'system.tokenForms.active':'human','system.tokenForms.until':game.time.worldTime+3600*Math.max(1,a.system.derived.scores.ins)});}
   catch(error){if(crystal&&a.system.tokenForms.active!=='human')try{await a.updateEmbeddedDocuments('Item',[{_id:crystal.id,'system.quantity':oldQuantity}]);}catch(e){console.error('Eco Age | Guise rollback failed',e);}throw error;}
-  return {remaining:crystal?current:current-2,crystalUsed:crystal?.name??null};
+  return {remaining:crystal?current:current-cost,crystalUsed:crystal?.name??null};
  }
  if(type==='resetClusters'){
   if(!game.users.get(userId)?.isGM)throw Error('Only the GM may reset a narrative scene allowance.');
