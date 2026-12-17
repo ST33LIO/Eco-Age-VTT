@@ -1,0 +1,14 @@
+{
+  "private": true,
+  "name": "eco-age-vtt",
+  "version": "1.0.0",
+  "description": "Eco Age system. Dev tooling only (types, tests); the system itself has no build step.",
+  "scripts": {
+    "test": "node scripts/tests/conditions-step31.mjs && node scripts/tests/readiness-step34.mjs"
+  },
+  "type": "module",
+  "devDependencies": {
+    "@league-of-foundry-developers/foundry-vtt-types": "^14.370.0-beta.20261211044445",
+    "typescript": "5.9"
+  }
+}
